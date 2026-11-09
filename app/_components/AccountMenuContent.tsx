@@ -20,6 +20,7 @@ export type AccountMenuUser = {
   id: string;
   email?: string | null;
   username?: string | null;
+  publicProfilePath?: string | null;
   avatar_url?: string | null;
   user_metadata?: Record<string, unknown> | null;
 };
@@ -159,9 +160,9 @@ export function AccountMenuContent({
           Tu cuenta
         </p>
         <AccountMenuLink
-          href="/profile"
+          href={user.publicProfilePath ?? '/jugadora'}
           label="Mi perfil"
-          description="Edita tus datos de jugadora"
+          description="Ver tu perfil público"
           icon={UserCircleIcon}
           onNavigate={onNavigate}
         />

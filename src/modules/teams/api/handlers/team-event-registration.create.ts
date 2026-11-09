@@ -1,3 +1,7 @@
+import {
+  parseOperationNumber,
+  OPERATION_NUMBER_ERROR,
+} from '@modules/payments/lib/operationNumber';
 import { NextResponse } from 'next/server';
 import { getServerSupabase } from '@core/api/supabase.server';
 
@@ -11,7 +15,7 @@ function errorMessage(error: unknown) {
     ['TEAM_REGISTRATION_DISABLED', 'Este evento no acepta inscripciones grupales.'],
     ['EVENT_NOT_AVAILABLE', 'El evento no está disponible.'],
     ['EVENT_ENDED', 'Las inscripciones para este evento ya cerraron.'],
-    ['OPERATION_NUMBER_INVALID', 'Ingresa un número de operación de 8 dígitos.'],
+    ['OPERATION_NUMBER_INVALID', OPERATION_NUMBER_ERROR],
     ['PAYMENT_METHOD_NOT_AVAILABLE', 'Selecciona un método de pago disponible para el evento.'],
     ['TEAM_MEMBERS_REQUIRED', 'Selecciona al menos una integrante.'],
     ['DUPLICATE_TEAM_MEMBER', 'La selección contiene integrantes repetidas.'],
@@ -50,7 +54,7 @@ export async function POST(request: Request, context: RouteContext) {
         p_event_id: eventId,
         p_team_id: teamId,
         p_member_user_ids: memberUserIds,
-        p_operation_number: String(body?.operationNumber || '').trim(),
+        p_operation_number: parseOperationNumber(body?.operationNumber),
         p_payment_method_id: Number(body?.paymentMethodId),
       })
       .single();

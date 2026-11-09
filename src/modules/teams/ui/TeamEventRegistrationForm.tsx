@@ -1,6 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import {
+  OPERATION_NUMBER_MAX_LENGTH,
+  OPERATION_NUMBER_REGEX,
+  OPERATION_NUMBER_PATTERN,
+  OPERATION_NUMBER_HINT,
+} from '@modules/payments/lib/operationNumber';
 import Link from 'next/link';
 import type { CaptainTeamRegistrationOption } from '@modules/teams/api/services/teamEventRegistration.service';
 
@@ -223,7 +229,17 @@ export default function TeamEventRegistrationForm({ event, teams, paymentMethods
             ) : null}
             <label className="mt-4 grid gap-1 text-sm font-semibold text-slate-700">
               Número de operación
-              <input value={operationNumber} onChange={(e) => setOperationNumber(e.currentTarget.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" pattern="[0-9]{8}" required placeholder="8 dígitos" className="peloteras-form-control h-11 px-3" />
+              <input
+                value={operationNumber}
+                onChange={(e) => setOperationNumber(e.currentTarget.value)}
+                autoCapitalize="none"
+                spellCheck={false}
+                pattern={OPERATION_NUMBER_PATTERN}
+                maxLength={OPERATION_NUMBER_MAX_LENGTH}
+                required
+                placeholder={OPERATION_NUMBER_HINT}
+                className="peloteras-form-control h-11 px-3"
+              />
             </label>
           </section>
         ) : null}
@@ -249,7 +265,7 @@ export default function TeamEventRegistrationForm({ event, teams, paymentMethods
           </p>
         ) : null}
         {error ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
-        <button type="submit" aria-describedby={hasTooFewPlayers ? 'team-minimum-feedback' : undefined} disabled={!selectedTeam || activeRegistration || isVersusFull || submitting || hasTooFewPlayers || selectedUsers.length > maxPlayers || !/^[0-9]{8}$/.test(operationNumber) || paymentMethods.length === 0} className="mt-5 h-11 w-full rounded-xl bg-mulberry px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45">
+        <button type="submit" aria-describedby={hasTooFewPlayers ? 'team-minimum-feedback' : undefined} disabled={!selectedTeam || activeRegistration || isVersusFull || submitting || hasTooFewPlayers || selectedUsers.length > maxPlayers || !OPERATION_NUMBER_REGEX.test(operationNumber) || paymentMethods.length === 0} className="mt-5 h-11 w-full rounded-xl bg-mulberry px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45">
           {submitting ? 'Registrando…' : 'Enviar pago del equipo'}
         </button>
         <p className="mt-3 text-xs leading-5 text-slate-500">La inscripción completa queda pendiente hasta que administración revise la operación.</p>

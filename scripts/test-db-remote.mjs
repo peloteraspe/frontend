@@ -28,7 +28,7 @@ async function collectTestFiles(inputPaths) {
 }
 
 function buildRemoteTestSql(source, filePath) {
-  const planMatch = source.match(/SELECT\s+extensions\.plan\((\d+)\);/i);
+  const planMatch = source.match(/\bextensions\.plan\(\s*(\d+)\s*\)/i);
   if (!planMatch) throw new Error(`${basename(filePath)} does not declare a pgTAP plan.`);
 
   const expectedTests = Number(planMatch[1]);

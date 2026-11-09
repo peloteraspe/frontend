@@ -117,7 +117,7 @@ POST /api/payments/confirm
   -> inserta o actualiza assistants:
        event = eventId
        user = user.id
-       operationNumber = 8 digitos, salvo cupón cubre 100%
+       operationNumber = 1 a 20 caracteres alfanuméricos, salvo cupón cubre 100%
        state = pending
   -> registra coupon_redemption si aplica
   -> envia email a jugadora y aviso al admin del evento
@@ -255,7 +255,7 @@ Validaciones existentes:
 
 - Fechas: inicio/fin validos y fin posterior al inicio.
 - Publicacion: titulo, ubicacion con coordenadas, metodo de pago activo y cancha reservada.
-- Pago: evento publicado, no finalizado, no inscripcion pendiente/aprobada previa, numero de operacion de 8 digitos salvo cupón total.
+- Pago: evento publicado, no finalizado, no inscripcion pendiente/aprobada previa, numero de operacion de 1 a 20 caracteres alfanuméricos salvo cupón total.
 - Capacidad: conteo de `assistants approved` en app y trigger `assistants_enforce_event_capacity` en DB para `pending/approved`.
 - Ownership: admin no superadmin solo gestiona eventos donde `event.created_by_id = user.id`.
 - Metodos de pago: solo se aceptan metodos creados por la cuenta de la organizadora y activos para publicar/pagar.

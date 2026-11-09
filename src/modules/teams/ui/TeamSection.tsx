@@ -111,7 +111,7 @@ export default function TeamSection({ currentUserId }: { currentUserId: string }
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <div className="w-full min-w-0 max-w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="mb-5 flex flex-col gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -189,14 +189,14 @@ export default function TeamSection({ currentUserId }: { currentUserId: string }
       )}
 
       {!loadingTeams && !loadError && teams.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           {teams.map(({ role, team, isFeatured }) => (
             <Link
               key={team.id}
               href={buildPublicTeamPath(team.slug)}
-              className="group flex min-h-[142px] flex-col rounded-xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-mulberry/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-mulberry/15"
+              className="group flex min-h-[142px] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-mulberry/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-mulberry/15"
             >
-              <div className="flex items-start gap-3">
+              <div className="flex min-w-0 items-start gap-3">
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-slate-100">
                   {team.avatar_url ? (
                     <img
@@ -213,21 +213,23 @@ export default function TeamSection({ currentUserId }: { currentUserId: string }
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-slate-900">{team.name}</p>
                   <p className="mt-0.5 truncate text-xs text-slate-500">/equipo/@{team.slug}</p>
-                  {role === 'captain' && (
-                    <span className="mt-2 inline-flex rounded-full bg-mulberry/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-mulberry">
-                      Capitana
-                    </span>
-                  )}
-                  {isFeatured ? (
-                    <span className="ml-1 mt-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
-                      Destacado
-                    </span>
-                  ) : null}
+                  <div className="mt-2 flex min-w-0 flex-wrap gap-1">
+                    {role === 'captain' && (
+                      <span className="inline-flex max-w-full rounded-full bg-mulberry/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-mulberry">
+                        Capitana
+                      </span>
+                    )}
+                    {isFeatured ? (
+                      <span className="inline-flex max-w-full rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                        Destacado
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-                <p className="min-w-0 truncate text-xs text-slate-500">
+              <div className="mt-auto flex min-w-0 flex-col items-start gap-2 pt-4 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
+                <p className="max-w-full min-w-0 truncate text-xs text-slate-500">
                   {team.instagram_username
                     ? `Instagram · @${team.instagram_username}`
                     : team.tiktok_username

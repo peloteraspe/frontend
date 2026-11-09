@@ -105,14 +105,13 @@ export async function getAssistantsWithDetails(
   opts: AssistantsQuery = {}
 ): Promise<AssistantDetails[]> {
   const supabaseDetails = getAdminSupabase();
-  const normalizedSearch = String(opts.search || '').trim();
+  const normalizedSearch = String(opts.search || '').trim().toLowerCase();
   const normalizedEventId = normalizeId(opts.eventId);
   const hasEventIdsFilter = Array.isArray(opts.eventIds);
   const normalizedEventIds = Array.from(
     new Set((opts.eventIds || []).map(normalizeId).filter((value) => value.length > 0))
   );
   const hasSearch = normalizedSearch.length > 0;
-  const numericSearch = normalizedSearch.replace(/\D+/g, '');
 
   if (!normalizedEventId && hasEventIdsFilter && normalizedEventIds.length === 0) {
     return [];
@@ -141,8 +140,7 @@ export async function getAssistantsWithDetails(
     items = items.filter((item) => {
       const operation = String(item?.operationNumber ?? '').trim();
       if (!operation) return false;
-      if (numericSearch) return operation.includes(numericSearch);
-      return operation.toLowerCase().includes(normalizedSearch.toLowerCase());
+      return operation.toLowerCase().includes(normalizedSearch);
     });
 
     const offset = Math.max(0, Number(opts.offset || 0));

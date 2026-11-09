@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { getCurrentUserId } from '@core/auth/supabase-user';
 import { getPublicPlayerProfileByUsername } from '@modules/users/api/services/publicPlayer.service';
 import PlayerPublicProfilePage from '@modules/users/ui/public/PlayerPublicProfilePage';
 import { buildPublicPlayerPath, normalizePublicHandle } from '@shared/lib/publicProfilePaths';
@@ -49,9 +50,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PlayerProfileRoute({ params }: Props) {
   const { playerHandle } = await params;
-  const profile = await getPlayerProfile(normalizePublicHandle(playerHandle));
+  const [player, viewerId] = await Promise.all([
+    getPlayerProfile(normalizePublicHandle(playerHandle)),
+    getCurrentUserId().catch(() => null),
+  ]);
 
-  if (!profile) notFound();
+  if (!player) notFound();
 
-  return <PlayerPublicProfilePage profile={profile} />;
+  const { ownerUserId, ...profile } = player;
+  return (
+    <PlayerPublicProfilePage
+      profile={profile}
+      canEdit={viewerId !== null && viewerId === ownerUserId}
+    />
+  );
 }

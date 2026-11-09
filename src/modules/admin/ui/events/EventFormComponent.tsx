@@ -32,6 +32,7 @@ import {
   DEFAULT_EVENT_TIMEZONE,
   formatTimeInTimeZoneWithMeridiem,
   getIsoDateInTimeZone,
+  getNextWholeHourInTimeZone,
   normalizeDateTimeLocalToLima,
   toDateTimeLocalInTimeZone,
 } from '@shared/lib/dateTime';
@@ -362,6 +363,7 @@ const EventForm = ({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isCreateMode = useMemo(() => submitLabel.trim().toLowerCase() === 'crear', [submitLabel]);
   const googleMapsApiKeyConfigured = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY);
   const formRef = useRef<HTMLFormElement | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -421,6 +423,9 @@ const EventForm = ({
   const [isFeaturedValue, setIsFeaturedValue] = useState(Boolean(initial?.isFeatured));
   const [startTime, setStartTime] = useState(initial?.startTime ?? '');
   const [endTime, setEndTime] = useState(initial?.endTime ?? '');
+  const [minimumCreateStartTime, setMinimumCreateStartTime] = useState(() =>
+    getNextWholeHourInTimeZone(new Date(), DEFAULT_EVENT_TIMEZONE)
+  );
   const [preferredDurationMinutes, setPreferredDurationMinutes] = useState(() =>
     inferDurationMinutes(initial?.startTime, initial?.endTime)
   );
@@ -498,19 +503,44 @@ const EventForm = ({
 
   const startDateValue = useMemo(() => readLocalDatePart(startTime), [startTime]);
   const startClockValue = useMemo(() => readLocalTimePart(startTime), [startTime]);
+  const minimumCreateDate = useMemo(
+    () => readLocalDatePart(minimumCreateStartTime),
+    [minimumCreateStartTime]
+  );
+  const minimumCreateClock = useMemo(
+    () => readLocalTimePart(minimumCreateStartTime),
+    [minimumCreateStartTime]
+  );
+  const minimumCreateStartLabel = useMemo(() => {
+    const minimum = parseDateTimeInLima(minimumCreateStartTime);
+    return minimum ? formatScheduleTime(minimum) : '';
+  }, [minimumCreateStartTime]);
   const todayInLima = useMemo(
     () => getIsoDateInTimeZone(new Date(), DEFAULT_EVENT_TIMEZONE) || '',
-    []
+    [minimumCreateStartTime]
   );
+  const dateError =
+    isCreateMode && startDateValue && startDateValue < todayInLima
+      ? 'Esta fecha ya pasó. Modifica el día del partido.'
+      : '';
   const timeError = useMemo(() => {
-    if (!startTime || !endTime) return '';
+    if (dateError) return dateError;
+    if (!startTime) return '';
     const start = parseDateTimeInLima(startTime);
+    if (!start) return 'Formato de fecha/hora inválido.';
+    if (isCreateMode) {
+      const minimumStart = parseDateTimeInLima(minimumCreateStartTime);
+      if (minimumStart && start.getTime() < minimumStart.getTime()) {
+        return `Elige una hora desde las ${minimumCreateStartLabel || 'siguiente hora disponible'}.`;
+      }
+    }
+    if (!endTime) return '';
     const end = parseDateTimeInLima(endTime);
-    if (!start || !end) return 'Formato de fecha/hora inválido.';
+    if (!end) return 'Formato de fecha/hora inválido.';
     if (end.getTime() <= start.getTime())
       return 'La fecha y hora de fin debe ser posterior al inicio.';
     return '';
-  }, [startTime, endTime]);
+  }, [dateError, endTime, isCreateMode, minimumCreateStartLabel, minimumCreateStartTime, startTime]);
   function syncLocationCoordinates(nextLat: number, nextLng: number) {
     latRef.current = nextLat;
     lngRef.current = nextLng;
@@ -666,7 +696,66 @@ const EventForm = ({
       }),
     [organizerOptions]
   );
-  const isCreateMode = useMemo(() => submitLabel.trim().toLowerCase() === 'crear', [submitLabel]);
+  const createDraftContentFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        title: eventTitle,
+        description: eventDescription,
+        minUsers: minUsersValue,
+        maxUsers: maxUsersValue,
+        price: priceValue,
+        eventTypeId: selectedEventTypeId,
+        levelId: selectedLevelId,
+        isFeatured: isFeaturedValue,
+        teamCount: teamCountValue,
+        teamPlayers: teamPlayersValue,
+        teamSubstitutes: teamSubstitutesValue,
+        teamRegistrationPriceMode,
+        teamFixedPrice: teamFixedPriceValue,
+        startTime,
+        endTime,
+        placeText,
+        locationText,
+        districtText,
+        coordinates: pinSelected ? [lat, lng] : null,
+        isPublished,
+        isFieldReservedConfirmed,
+        featureIds: [...selectedFeatureIds].sort((a, b) => a - b),
+        paymentMethodIds: [...selectedPaymentMethodIds].sort((a, b) => a - b),
+        organizerId: selectedOrganizerId || null,
+      }),
+    [
+      districtText,
+      endTime,
+      eventDescription,
+      eventTitle,
+      isFeaturedValue,
+      isFieldReservedConfirmed,
+      isPublished,
+      lat,
+      lng,
+      locationText,
+      maxUsersValue,
+      minUsersValue,
+      pinSelected,
+      placeText,
+      priceValue,
+      selectedEventTypeId,
+      selectedFeatureIds,
+      selectedLevelId,
+      selectedOrganizerId,
+      selectedPaymentMethodIds,
+      startTime,
+      teamCountValue,
+      teamFixedPriceValue,
+      teamPlayersValue,
+      teamRegistrationPriceMode,
+      teamSubstitutesValue,
+    ]
+  );
+  const initialCreateDraftFingerprintRef = useRef(createDraftContentFingerprint);
+  const hasCreateProgress =
+    isCreateMode && createDraftContentFingerprint !== initialCreateDraftFingerprintRef.current;
   const activeCreateStep = CREATE_EVENT_STEPS[createStep - 1];
   const detailsStepVisibilityKey = isCreateMode
     ? `details-step-${createStep === 3 ? 'visible' : 'hidden'}`
@@ -807,6 +896,19 @@ const EventForm = ({
   }, [createStep, isCreateMode]);
 
   useEffect(() => {
+    if (!isCreateMode) return;
+
+    const refreshMinimumStart = () => {
+      setMinimumCreateStartTime(
+        getNextWholeHourInTimeZone(new Date(), DEFAULT_EVENT_TIMEZONE)
+      );
+    };
+    refreshMinimumStart();
+    const intervalId = window.setInterval(refreshMinimumStart, 60_000);
+    return () => window.clearInterval(intervalId);
+  }, [isCreateMode]);
+
+  useEffect(() => {
     return () => {
       if (addressBlurResolveTimerRef.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(addressBlurResolveTimerRef.current);
@@ -863,8 +965,21 @@ const EventForm = ({
   }
 
   function syncScheduleStart(nextDatePart: string, nextTimePart: string) {
-    const resolvedDatePart = nextDatePart || startDateValue || todayInLima;
-    const resolvedTimePart = nextTimePart || startClockValue || DEFAULT_EVENT_START_TIME;
+    let resolvedDatePart = nextDatePart || startDateValue || todayInLima;
+    let resolvedTimePart = nextTimePart || startClockValue || DEFAULT_EVENT_START_TIME;
+
+    if (isCreateMode && minimumCreateDate && minimumCreateClock) {
+      if (resolvedDatePart < minimumCreateDate) {
+        resolvedDatePart = minimumCreateDate;
+        resolvedTimePart = minimumCreateClock;
+      } else if (
+        resolvedDatePart === minimumCreateDate &&
+        resolvedTimePart < minimumCreateClock
+      ) {
+        resolvedTimePart = minimumCreateClock;
+      }
+    }
+
     const nextStartTime = combineLocalDateAndTime(resolvedDatePart, resolvedTimePart);
     if (!nextStartTime) return;
 
@@ -1462,7 +1577,7 @@ const EventForm = ({
         ? 'input[name="title"]'
         : !String(fd.get('description') || '').trim()
           ? '#event-description'
-          : !startDateValue
+          : !startDateValue || dateError
             ? '#event-start-date'
             : !startClockValue
               ? 'input[type="time"]'
@@ -1919,7 +2034,7 @@ const EventForm = ({
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2">
-                {autosaveMessage ? (
+                {autosaveMessage && hasCreateProgress ? (
                   <span
                     title={autosaveMessage}
                     className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600"
@@ -1930,14 +2045,16 @@ const EventForm = ({
                     <span className="hidden sm:inline">{autosaveMessage}</span>
                   </span>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={handleResetCreateDraft}
-                  className="text-xs font-semibold text-mulberry transition hover:underline"
-                >
-                  <span className="sm:hidden">Descartar</span>
-                  <span className="hidden sm:inline">Descartar progreso</span>
-                </button>
+                {hasCreateProgress ? (
+                  <button
+                    type="button"
+                    onClick={handleResetCreateDraft}
+                    className="text-xs font-semibold text-mulberry transition hover:underline"
+                  >
+                    <span className="sm:hidden">Descartar</span>
+                    <span className="hidden sm:inline">Descartar progreso</span>
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -2171,7 +2288,7 @@ const EventForm = ({
                         name={null}
                         label="Día del partido"
                         value={startDateValue}
-                        minDate={isCreateMode ? todayInLima : '1900-01-01'}
+                        minDate={isCreateMode ? minimumCreateDate || todayInLima : '1900-01-01'}
                         maxDate="2100-12-31"
                         defaultViewDate={startDateValue || todayInLima}
                         placeholder="Selecciona el día"
@@ -2179,6 +2296,7 @@ const EventForm = ({
                         footerText={null}
                         controlClassName="h-12 bg-white"
                         ariaDescribedBy="event-schedule-help"
+                        errorText={dateError}
                         required
                         onChange={(nextDate) => {
                           syncScheduleStart(nextDate, startClockValue);
@@ -2192,13 +2310,34 @@ const EventForm = ({
                         <input
                           type="time"
                           required
-                          aria-describedby="event-schedule-help"
+                          min={
+                            isCreateMode && startDateValue === minimumCreateDate
+                              ? minimumCreateClock
+                              : undefined
+                          }
+                          aria-describedby={
+                            timeError && !dateError
+                              ? 'event-start-time-error'
+                              : isCreateMode && startDateValue === minimumCreateDate
+                                ? 'event-start-time-minimum'
+                                : 'event-schedule-help'
+                          }
                           value={startClockValue}
                           onChange={(event) => {
                             syncScheduleStart(startDateValue, event.currentTarget.value);
                           }}
                           className={FLOW_FIELD_CLASS}
                         />
+                        {isCreateMode && startDateValue === minimumCreateDate && !timeError ? (
+                          <p id="event-start-time-minimum" className="mt-2 text-xs text-slate-500">
+                            Para ese día, disponible desde las {minimumCreateStartLabel}.
+                          </p>
+                        ) : null}
+                        {timeError && !dateError ? (
+                          <p id="event-start-time-error" className="mt-2 text-xs font-medium text-red-600">
+                            {timeError}
+                          </p>
+                        ) : null}
                       </label>
                     </div>
 
@@ -2366,20 +2505,7 @@ const EventForm = ({
                         </div>
                       </div>
 
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <Input
-                          label="Jugadoras en cancha por equipo"
-                          name="teamRegistrationMinPlayers"
-                          type="number"
-                          min={1}
-                          max={30}
-                          step={1}
-                          required
-                          value={teamPlayersValue}
-                          onChange={(event) => setTeamPlayersValue(event.currentTarget.value)}
-                          bgColor="bg-white"
-                          tone="soft"
-                        />
+                      <div>
                         <Input
                           label="Suplentes permitidas por equipo"
                           name="teamSubstitutes"
@@ -2406,6 +2532,7 @@ const EventForm = ({
                       </div>
 
                       <input type="hidden" name="allowsTeamRegistration" value="true" readOnly />
+                      <input type="hidden" name="teamRegistrationMinPlayers" value={teamPlayers} readOnly />
                       <input type="hidden" name="teamRegistrationMaxPlayers" value={teamRosterMax} readOnly />
                       <input type="hidden" name="minUsers" value={teamPlayers * 2} readOnly />
                       <input type="hidden" name="maxUsers" value={teamRosterMax * teamCount} readOnly />

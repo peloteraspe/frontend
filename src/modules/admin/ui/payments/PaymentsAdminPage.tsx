@@ -148,7 +148,6 @@ export default async function PaymentsAdminPage({
                   name="q"
                   defaultValue={q}
                   placeholder="Buscar por número de operación"
-                  inputMode="numeric"
                   className="peloteras-form-control h-11 pl-9 pr-3"
                 />
               </div>

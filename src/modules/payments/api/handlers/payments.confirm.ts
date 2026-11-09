@@ -1,3 +1,7 @@
+import {
+  parseOperationNumber,
+  OPERATION_NUMBER_ERROR,
+} from '@modules/payments/lib/operationNumber';
 import { NextResponse } from 'next/server';
 import { hasEventEnded } from '@modules/events/lib/eventTiming';
 import { getServerSupabase } from '@core/api/supabase.server';
@@ -30,11 +34,6 @@ import {
 function parseEventId(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-function parseOperationNumber(value: unknown) {
-  const op = String(value ?? '').trim();
-  return /^\d{8}$/.test(op) ? op : null;
 }
 
 function resolveRequestOrigin(request: Request) {
@@ -490,7 +489,7 @@ export async function POST(request: Request) {
 
     // If no coupon covering full price, operationNumber is required
     if (!isFullyCoveredByCoupon && !operationNumber) {
-      return NextResponse.json({ error: 'Número de operación inválido.' }, { status: 400 });
+      return NextResponse.json({ error: OPERATION_NUMBER_ERROR }, { status: 400 });
     }
 
     const { data: existingAssistant, error: existingError } = await admin

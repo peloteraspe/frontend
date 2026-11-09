@@ -30,6 +30,7 @@ type Props = {
   placeholder?: string;
   dialogLabel?: string;
   footerText?: string | null;
+  clearLabel?: string;
   controlClassName?: string;
   ariaDescribedBy?: string;
   errorText?: string;
@@ -114,6 +115,7 @@ export default function BirthDatePicker({
   placeholder = 'Selecciona tu fecha',
   dialogLabel = 'Seleccionar fecha de nacimiento',
   footerText = 'Solo mostramos fechas válidas para mayores de 18 años.',
+  clearLabel,
   controlClassName = 'h-11',
   ariaDescribedBy,
   errorText,
@@ -212,9 +214,7 @@ export default function BirthDatePicker({
     setViewMonth(clampViewMonth(new Date(year, month, 1), minDateValue, maxDateValue));
   }
 
-  function chooseDate(date: Date) {
-    const nextValue = toIsoDate(date);
-    if (nextValue < minIso || nextValue > maxIso) return;
+  function chooseDate(nextValue: string) {
     onChange(nextValue);
     setOpenMenu(null);
     setIsOpen(false);
@@ -285,7 +285,7 @@ export default function BirthDatePicker({
           id={calendarId}
           role="dialog"
           aria-label={dialogLabel}
-          className="absolute right-0 z-[150] mt-2 w-[calc(100vw-2rem)] max-w-[340px] rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_24px_60px_-24px_rgba(15,23,42,0.45)]"
+          className="absolute left-1/2 z-[150] mt-2 w-[calc(100vw-2rem)] max-w-[340px] -translate-x-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_24px_60px_-24px_rgba(15,23,42,0.45)] sm:left-auto sm:right-0 sm:translate-x-0"
         >
           <div className="relative flex items-center gap-2">
             <button
@@ -441,7 +441,7 @@ export default function BirthDatePicker({
                   aria-label={`${date.getDate()} de ${MONTH_NAMES[date.getMonth()]} de ${date.getFullYear()}`}
                   aria-selected={isSelected}
                   disabled={isDisabled}
-                  onClick={() => chooseDate(date)}
+                  onClick={() => chooseDate(isoDate)}
                   className={[
                     'inline-flex h-9 items-center justify-center rounded-full text-sm font-semibold transition',
                     isSelected
@@ -458,6 +458,15 @@ export default function BirthDatePicker({
 
           {footerText ? (
             <p className="mt-3 text-center text-xs text-slate-500">{footerText}</p>
+          ) : null}
+          {clearLabel && value ? (
+            <button
+              type="button"
+              onClick={() => chooseDate('')}
+              className="mt-3 w-full rounded-xl py-2 text-sm font-semibold text-mulberry hover:bg-mulberry/10"
+            >
+              {clearLabel}
+            </button>
           ) : null}
         </div>
       ) : null}

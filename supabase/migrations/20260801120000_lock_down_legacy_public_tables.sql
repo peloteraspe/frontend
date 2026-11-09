@@ -245,25 +245,32 @@ GRANT EXECUTE ON FUNCTION public.current_user_has_complete_profile() TO authenti
 GRANT EXECUTE ON FUNCTION public.current_user_can_use_payment_method(bigint) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.current_user_can_write_ticket(bigint, bigint, uuid, text) TO authenticated, service_role;
 
+-- Replace policies by name so environments with these policies already
+-- provisioned can safely apply and record this migration transactionally.
+
 -- Read-only public catalogs.
+DROP POLICY IF EXISTS event_type_public_select ON public."eventType";
 CREATE POLICY event_type_public_select
   ON public."eventType"
   FOR SELECT
   TO anon, authenticated
   USING (true);
 
+DROP POLICY IF EXISTS features_public_select ON public.features;
 CREATE POLICY features_public_select
   ON public.features
   FOR SELECT
   TO anon, authenticated
   USING (true);
 
+DROP POLICY IF EXISTS level_public_select ON public.level;
 CREATE POLICY level_public_select
   ON public.level
   FOR SELECT
   TO anon, authenticated
   USING (true);
 
+DROP POLICY IF EXISTS player_position_public_select ON public.player_position;
 CREATE POLICY player_position_public_select
   ON public.player_position
   FOR SELECT
@@ -277,6 +284,7 @@ GRANT SELECT ON TABLE
   public.player_position
 TO anon, authenticated;
 
+DROP POLICY IF EXISTS event_catalog_select ON public.event;
 CREATE POLICY event_catalog_select
   ON public.event
   FOR SELECT
@@ -285,12 +293,14 @@ CREATE POLICY event_catalog_select
 
 GRANT SELECT ON TABLE public.event TO anon, authenticated;
 
+DROP POLICY IF EXISTS event_features_visible_event_select ON public."eventFeatures";
 CREATE POLICY event_features_visible_event_select
   ON public."eventFeatures"
   FOR SELECT
   TO anon, authenticated
   USING (public.can_view_legacy_event(event));
 
+DROP POLICY IF EXISTS other_features_visible_event_select ON public."otherFeatures";
 CREATE POLICY other_features_visible_event_select
   ON public."otherFeatures"
   FOR SELECT
@@ -301,6 +311,7 @@ GRANT SELECT ON TABLE public."eventFeatures", public."otherFeatures" TO anon, au
 
 -- A signed-in user can see only her registrations. Event owners can manage
 -- the payment state for registrations belonging to their events.
+DROP POLICY IF EXISTS assistants_owner_or_event_manager_select ON public.assistants;
 CREATE POLICY assistants_owner_or_event_manager_select
   ON public.assistants
   FOR SELECT
@@ -310,6 +321,7 @@ CREATE POLICY assistants_owner_or_event_manager_select
     OR public.can_manage_legacy_event(event)
   );
 
+DROP POLICY IF EXISTS assistants_event_manager_update ON public.assistants;
 CREATE POLICY assistants_event_manager_update
   ON public.assistants
   FOR UPDATE
@@ -322,6 +334,7 @@ GRANT UPDATE (state) ON TABLE public.assistants TO authenticated;
 
 -- Profiles remain available for public player pages only after onboarding.
 -- Every authenticated user can always read and finish only her own profile.
+DROP POLICY IF EXISTS profile_public_complete_or_own_select ON public.profile;
 CREATE POLICY profile_public_complete_or_own_select
   ON public.profile
   FOR SELECT
@@ -333,12 +346,14 @@ CREATE POLICY profile_public_complete_or_own_select
     OR public.is_peloteras_superadmin()
   );
 
+DROP POLICY IF EXISTS profile_own_insert ON public.profile;
 CREATE POLICY profile_own_insert
   ON public.profile
   FOR INSERT
   TO authenticated
   WITH CHECK ("user" = auth.uid());
 
+DROP POLICY IF EXISTS profile_own_update ON public.profile;
 CREATE POLICY profile_own_update
   ON public.profile
   FOR UPDATE
@@ -352,6 +367,7 @@ GRANT INSERT ("user", username, level_id, onboarding_step, is_profile_complete)
 GRANT UPDATE (username, level_id, onboarding_step, is_profile_complete)
   ON TABLE public.profile TO authenticated;
 
+DROP POLICY IF EXISTS profile_position_public_complete_or_own_select ON public.profile_position;
 CREATE POLICY profile_position_public_complete_or_own_select
   ON public.profile_position
   FOR SELECT
@@ -370,12 +386,14 @@ CREATE POLICY profile_position_public_complete_or_own_select
     )
   );
 
+DROP POLICY IF EXISTS profile_position_own_insert ON public.profile_position;
 CREATE POLICY profile_position_own_insert
   ON public.profile_position
   FOR INSERT
   TO authenticated
   WITH CHECK (public.current_user_owns_profile(profile_id));
 
+DROP POLICY IF EXISTS profile_position_own_delete ON public.profile_position;
 CREATE POLICY profile_position_own_delete
   ON public.profile_position
   FOR DELETE
@@ -388,6 +406,7 @@ GRANT DELETE ON TABLE public.profile_position TO authenticated;
 
 -- Payment details are visible only to the owner or to a fully onboarded user
 -- when the active method is linked to a published event.
+DROP POLICY IF EXISTS event_payment_method_available_select ON public."eventPaymentMethod";
 CREATE POLICY event_payment_method_available_select
   ON public."eventPaymentMethod"
   FOR SELECT
@@ -405,6 +424,7 @@ CREATE POLICY event_payment_method_available_select
     )
   );
 
+DROP POLICY IF EXISTS payment_method_available_or_owned_select ON public."paymentMethod";
 CREATE POLICY payment_method_available_or_owned_select
   ON public."paymentMethod"
   FOR SELECT
@@ -419,6 +439,7 @@ GRANT SELECT ON TABLE public."eventPaymentMethod", public."paymentMethod" TO aut
 
 -- QR tokens stay private to the ticket holder and the event owner. A holder
 -- may generate/sync only a ticket backed by her own registration and state.
+DROP POLICY IF EXISTS ticket_holder_or_event_manager_select ON public.ticket;
 CREATE POLICY ticket_holder_or_event_manager_select
   ON public.ticket
   FOR SELECT
@@ -428,6 +449,7 @@ CREATE POLICY ticket_holder_or_event_manager_select
     OR public.can_manage_legacy_event(event_id)
   );
 
+DROP POLICY IF EXISTS ticket_valid_holder_or_event_manager_insert ON public.ticket;
 CREATE POLICY ticket_valid_holder_or_event_manager_insert
   ON public.ticket
   FOR INSERT
@@ -436,6 +458,7 @@ CREATE POLICY ticket_valid_holder_or_event_manager_insert
     public.current_user_can_write_ticket(assistant_id, event_id, user_id, status)
   );
 
+DROP POLICY IF EXISTS ticket_valid_holder_or_event_manager_update ON public.ticket;
 CREATE POLICY ticket_valid_holder_or_event_manager_update
   ON public.ticket
   FOR UPDATE

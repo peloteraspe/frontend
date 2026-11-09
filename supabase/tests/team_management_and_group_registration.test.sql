@@ -1,7 +1,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(30);
+SELECT extensions.plan(31);
 
 INSERT INTO auth.users (id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 VALUES
@@ -167,13 +167,20 @@ SELECT set_config(
     current_setting('test.event_approved_id')::bigint,
     current_setting('test.team_id')::bigint,
     ARRAY['10000000-0000-0000-0000-000000000701'::uuid,'10000000-0000-0000-0000-000000000702'::uuid],
-    '12345678',
+    '00aBc1234567890DeF99',
     current_setting('test.payment_method_id')::bigint
   )),
   true
 );
 
 RESET ROLE;
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.assistants
+   WHERE team_event_registration_id=current_setting('test.registration_approved_id')::bigint
+     AND "operationNumber"='00aBc1234567890DeF99'),
+  2,
+  'member payments preserve the complete alphanumeric operation code'
+);
 SELECT extensions.is(
   (SELECT state FROM public.team_event_registration WHERE id=current_setting('test.registration_approved_id')::bigint),
   'pending',

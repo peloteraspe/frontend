@@ -118,6 +118,30 @@ export function getIsoDateInTimeZone(
   return `${year}-${month}-${day}`;
 }
 
+export function getNextWholeHourInTimeZone(
+  value: string | Date = new Date(),
+  timeZone = DEFAULT_EVENT_TIMEZONE
+) {
+  const localDateTime = toDateTimeLocalInTimeZone(value, timeZone);
+  const match = localDateTime.match(LOCAL_DATE_TIME_RE);
+  if (!match) return '';
+
+  const nextHour = new Date(
+    Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4]) + 1,
+      0,
+      0
+    )
+  );
+
+  return `${nextHour.getUTCFullYear()}-${pad2(nextHour.getUTCMonth() + 1)}-${pad2(
+    nextHour.getUTCDate()
+  )}T${pad2(nextHour.getUTCHours())}:00`;
+}
+
 export function formatTimeInTimeZoneWithMeridiem(
   value: string | Date | null | undefined,
   timeZone = DEFAULT_EVENT_TIMEZONE

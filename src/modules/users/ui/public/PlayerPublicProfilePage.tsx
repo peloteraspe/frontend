@@ -1,6 +1,7 @@
 import {
   CalendarDaysIcon,
   CheckCircleIcon,
+  PencilSquareIcon,
   ShieldCheckIcon,
   UserGroupIcon,
 } from '@heroicons/react/24/outline';
@@ -37,7 +38,13 @@ function TeamAvatar({ team }: { team: PublicPlayerTeam }) {
   );
 }
 
-export default function PlayerPublicProfilePage({ profile }: { profile: PublicPlayerProfile }) {
+export default function PlayerPublicProfilePage({
+  profile,
+  canEdit,
+}: {
+  profile: PublicPlayerProfile;
+  canEdit: boolean;
+}) {
   const memberSince = formatMemberSince(profile.member_since);
   const primaryPosition = profile.positions[0]?.name ?? null;
 
@@ -60,9 +67,20 @@ export default function PlayerPublicProfilePage({ profile }: { profile: PublicPl
             </div>
 
             <div className="min-w-0 flex-1 sm:pt-20">
-              <h1 className="mt-1 break-words font-eastman-extrabold text-[clamp(1.65rem,7vw,2.25rem)] font-extrabold tracking-[-0.035em] text-slate-950 sm:text-4xl">
-                @{profile.username}
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="mt-1 min-w-0 break-words font-eastman-extrabold text-[clamp(1.65rem,7vw,2.25rem)] font-extrabold tracking-[-0.035em] text-slate-950 sm:text-4xl">
+                  @{profile.username}
+                </h1>
+                {canEdit && (
+                  <Link
+                    href="/profile"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-mulberry/25 px-4 text-sm font-semibold text-mulberry transition hover:bg-mulberry/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mulberry"
+                  >
+                    <PencilSquareIcon aria-hidden="true" className="h-4 w-4" />
+                    Editar perfil
+                  </Link>
+                )}
+              </div>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
                 Jugadora de la comunidad Peloteras. Conoce su perfil deportivo y los equipos de los que forma parte.
               </p>

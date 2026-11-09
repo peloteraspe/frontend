@@ -80,7 +80,7 @@ export default function NavBarAuthControls() {
             <Link href="/events" className="text-sm font-semibold text-mulberry">
               Pichangas
             </Link>
-            <Link href="/profile" aria-label="Mi perfil">
+            <Link href={user.publicProfilePath ?? '/jugadora'} aria-label="Mi perfil">
               <UserImage
                 src={user.avatar_url}
                 name={user.username || user.email || 'Usuario'}
@@ -89,9 +89,6 @@ export default function NavBarAuthControls() {
           </div>
         ) : !loading ? (
           <div className="flex items-center gap-2 sm:gap-3">
-            <Link href="/events" className="text-sm font-semibold text-mulberry">
-              Pichangas
-            </Link>
             <Link href="/login" className="hidden text-sm font-semibold text-slate-700 min-[390px]:inline">
               Ingresar
             </Link>

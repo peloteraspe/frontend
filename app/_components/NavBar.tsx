@@ -23,19 +23,12 @@ export const NavBar = ({ simple = false }: { simple?: boolean }) => {
           aria-label="Ir al inicio"
         >
           <Image
-            src="/assets/logo.png"
-            width={48}
-            height={48}
-            alt=""
-            aria-hidden="true"
-            className="h-10 w-10 object-contain sm:hidden"
-          />
-          <Image
             src="/assets/peloteras.svg"
-            width={207}
+            width={214}
             height={37}
             alt="Peloteras logo"
-            className="hidden h-9 w-auto sm:block"
+            priority
+            className="h-auto w-[132px] min-[360px]:w-[142px] sm:h-9 sm:w-auto"
           />
         </Link>
 

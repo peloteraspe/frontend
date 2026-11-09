@@ -86,7 +86,7 @@ function normalizeTeamMembership(row: TeamMembershipRelationRow): PublicPlayerTe
 
 export async function getPublicPlayerProfileByUsername(
   username: string
-): Promise<PublicPlayerProfile | null> {
+): Promise<(PublicPlayerProfile & { ownerUserId: string | null }) | null> {
   const normalizedUsername = normalizePublicHandle(username);
   if (!normalizedUsername) return null;
 
@@ -153,6 +153,7 @@ export async function getPublicPlayerProfileByUsername(
     });
 
   return {
+    ownerUserId: playerProfile.user,
     username: playerProfile.username,
     avatar_url: resolveAvatarUrl(
       authResult.data.user?.user_metadata as Record<string, unknown> | null

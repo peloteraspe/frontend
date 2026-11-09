@@ -4,7 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { getServerSupabase } from '@src/core/api/supabase.server';
 import { getAdminSupabase } from '@core/api/supabase.admin';
 import { log } from '@core/lib/logger';
-import { EventUpsertInput, validateEventFormInput } from '@modules/admin/model/eventForm';
+import {
+  EventUpsertInput,
+  validateCreateEventStartTime,
+  validateEventFormInput,
+} from '@modules/admin/model/eventForm';
 import {
   getEventPublishReadiness,
   parseStoredBoolean,
@@ -433,6 +437,7 @@ export async function createEvent(input: EventUpsertInput) {
     ...resolvedInput,
     paymentMethodIds: paymentMethodSelection.activeOwnedIds,
   });
+  validateCreateEventStartTime(resolvedInput);
   await assertValidOrganizerSelection(adminSupabase, input.organizerId);
 
   const { data: profile, error: profileError } = await adminSupabase

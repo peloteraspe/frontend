@@ -1,4 +1,9 @@
-import { normalizeDateTimeLocalToLima } from '@shared/lib/dateTime';
+import {
+  DEFAULT_EVENT_TIMEZONE,
+  formatTimeInTimeZoneWithMeridiem,
+  getNextWholeHourInTimeZone,
+  normalizeDateTimeLocalToLima,
+} from '@shared/lib/dateTime';
 import { getEventPublishReadiness } from '@modules/admin/model/eventPublishReadiness';
 
 export type EventUpsertInput = {
@@ -199,5 +204,25 @@ export function validateEventFormInput(input: EventUpsertInput) {
 
   if (!publishReadiness.isReady && publishReadiness.primaryMessage) {
     throw new Error(publishReadiness.primaryMessage);
+  }
+}
+
+export function validateCreateEventStartTime(input: EventUpsertInput, now: Date = new Date()) {
+  const startTimestamp = toTimestamp(input.startTime);
+  const minimumStart = getNextWholeHourInTimeZone(now, DEFAULT_EVENT_TIMEZONE);
+  const minimumTimestamp = toTimestamp(minimumStart);
+
+  if (
+    startTimestamp === null ||
+    minimumTimestamp === null ||
+    startTimestamp < minimumTimestamp
+  ) {
+    const minimumLabel = formatTimeInTimeZoneWithMeridiem(
+      normalizeDateTimeLocalToLima(minimumStart),
+      DEFAULT_EVENT_TIMEZONE
+    ).replace(/^0/, '');
+    throw new Error(
+      `El evento debe comenzar desde las ${minimumLabel || 'siguiente hora disponible'}.`
+    );
   }
 }

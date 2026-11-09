@@ -316,7 +316,7 @@ export default function ProfilePage() {
       <div className="grid items-start gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
         <nav
           aria-label="Secciones de mi perfil"
-          className="sticky top-24 z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          className="sticky top-0 z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:top-24"
         >
           <div className="hidden items-center gap-3 p-4 md:block">
             <UserImage

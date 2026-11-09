@@ -6,17 +6,18 @@ import { useAuth } from '@core/auth/AuthProvider';
 import {
   AdjustmentsHorizontalIcon,
   ArrowPathIcon,
-  CalendarDaysIcon,
   ChevronDownIcon,
   MapPinIcon,
   MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
+import DatePicker from '@core/ui/DatePicker';
 import Input from '@core/ui/Input';
 import SelectComponent, { OptionSelect } from '@core/ui/SelectComponent';
 import { hasEventEnded } from '@modules/events/lib/eventTiming';
 import { CatalogOption, EventEntity } from '@modules/events/model/types';
 import { trackEvent } from '@shared/lib/analytics';
 import { isAdmin as isAdminUser } from '@shared/lib/auth/isAdmin';
+import { getIsoDateInTimeZone } from '@shared/lib/dateTime';
 import EventsMap from './EventsMap';
 import EventListPanel from './EventListPanel';
 
@@ -40,12 +41,6 @@ type Filters = {
 };
 
 const LIMA_DEFAULT = { lat: -12.0464, lng: -77.0428 };
-const FILTER_DATE_FORMATTER = new Intl.DateTimeFormat('es-PE', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 type TimeFilter = 'upcoming' | 'past';
 type EventSortOrder = 'date_asc' | 'date_desc';
 
@@ -54,17 +49,11 @@ const EVENT_SORT_OPTIONS: OptionSelect[] = [
   { value: 'date_desc', label: 'Fecha más lejana' },
 ];
 
-function formatFilterDate(value: string) {
-  if (!value) return 'Cualquier fecha';
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return 'Cualquier fecha';
-  return FILTER_DATE_FORMATTER.format(date);
-}
-
 export default function EventExplorerClient({ initialEvents, initialCatalogs }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
+  const todayInLima = useMemo(() => getIsoDateInTimeZone(new Date()) ?? undefined, []);
   const [events, setEvents] = useState<EventEntity[]>(initialEvents);
   const [catalogs, setCatalogs] = useState(initialCatalogs);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -360,7 +349,7 @@ export default function EventExplorerClient({ initialEvents, initialCatalogs }: 
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(180px,0.35fr)_minmax(210px,0.4fr)]">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(250px,0.35fr)_minmax(210px,0.4fr)]">
             <div>
               <p className="mb-1.5 text-xs font-semibold text-slate-600">Buscar</p>
               <Input
@@ -374,29 +363,22 @@ export default function EventExplorerClient({ initialEvents, initialCatalogs }: 
             </div>
 
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-slate-600">Fecha</p>
-              <div className="peloteras-form-control group relative flex h-11 items-center gap-3 px-4 focus-within:border-mulberry focus-within:ring-4 focus-within:ring-mulberry/10">
-                <span
-                  className={[
-                    'min-w-0 flex-1 truncate text-sm',
-                    filters.date ? 'font-medium text-slate-900' : 'text-slate-400',
-                  ].join(' ')}
-                  aria-hidden="true"
-                >
-                  {formatFilterDate(filters.date)}
-                </span>
-                <CalendarDaysIcon
-                  className="h-5 w-5 shrink-0 text-mulberry transition-transform group-hover:scale-105"
-                  aria-hidden="true"
-                />
-                <input
-                  type="date"
-                  value={filters.date}
-                  onChange={(event) => setFilters((prev) => ({ ...prev, date: event.target.value }))}
-                  className="absolute inset-0 h-full w-full cursor-pointer rounded-xl opacity-0"
-                  aria-label="Filtrar por fecha"
-                />
-              </div>
+              <label htmlFor="event-filter-date" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                Fecha
+              </label>
+              <DatePicker
+                id="event-filter-date"
+                label=""
+                name={null}
+                value={filters.date}
+                defaultViewDate={todayInLima}
+                maxDate="2100-12-31"
+                placeholder="Cualquier fecha"
+                dialogLabel="Filtrar por fecha"
+                footerText={null}
+                clearLabel="Quitar fecha"
+                onChange={(date) => setFilters((prev) => ({ ...prev, date }))}
+              />
             </div>
 
             <div className="sm:col-span-2 lg:col-span-1">

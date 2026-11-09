@@ -11,8 +11,8 @@ type Props = {
 
 const BASE_CLASS_NAME = [
   'break-words',
-  '[&_a]:font-medium',
-  '[&_a]:text-mulberry',
+  '[&_a]:font-bold',
+  '[&_a]:text-primary',
   '[&_a]:underline',
   '[&_a]:underline-offset-2',
   '[&_em]:italic',

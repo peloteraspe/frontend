@@ -77,7 +77,7 @@ const DASHBOARD_ITEM: NavItem = {
 };
 
 const PROFILE_ITEM: NavItem = {
-  href: '/profile',
+  href: '/jugadora',
   label: 'Perfil',
   icon: (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
@@ -161,8 +161,17 @@ export default function BottomNavigation() {
   };
 
   const isActive = (item: NavItem) => {
-    if (item.href === '/') return pathname === '/';
-    return pathname.startsWith(item.href);
+    const matchesRoute = (href: string) =>
+      href === '/' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+
+    if (!matchesRoute(item.href)) return false;
+
+    return !navItems.some(
+      (candidate) =>
+        candidate.href !== item.href &&
+        candidate.href.length > item.href.length &&
+        matchesRoute(candidate.href)
+    );
   };
 
   if (shouldHide || loading || !user) return null;
@@ -171,7 +180,8 @@ export default function BottomNavigation() {
     (pathname === '/profile' &&
       (profileHash === '#mis-equipos' || profileHash === '#crear-equipo')) ||
     Boolean(featuredTeam && pathname === buildPublicTeamPath(featuredTeam.slug));
-  const accountAreaActive = pathname === '/profile' && !teamAreaActive;
+  const accountAreaActive =
+    (pathname === '/profile' && !teamAreaActive) || pathname === user.publicProfilePath;
   const teamsHref = featuredTeam
     ? buildPublicTeamPath(featuredTeam.slug)
     : '/profile#mis-equipos';

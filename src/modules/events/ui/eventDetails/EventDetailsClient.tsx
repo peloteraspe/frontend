@@ -43,7 +43,6 @@ type Props = {
 };
 
 const DEFAULT_TIMEZONE = 'America/Lima';
-const DESCRIPTION_PREVIEW_CHAR_LIMIT = 220;
 
 function resolvePublicOrigin() {
   if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
@@ -172,9 +171,6 @@ export default function EventDetailsClient({ data }: Props) {
     'Sin descripción registrada.'
   );
   const eventDescriptionHtml = toText(extractEventDescriptionHtml(event?.description));
-  const shouldTruncateDescriptionPreview =
-    eventDescription.replace(/\s+/g, ' ').trim().length > DESCRIPTION_PREVIEW_CHAR_LIMIT;
-  const fullDescriptionSectionId = 'event-description-full';
 
   const organizer = toText(event?.created_by ?? event?.createdBy, 'Peloteras');
   const placeText = toText(extractEventPlaceText(event));
@@ -572,35 +568,6 @@ export default function EventDetailsClient({ data }: Props) {
                 </StatusBadge>
               )}
             </div>
-            <div className="mt-3">
-              <div className={shouldTruncateDescriptionPreview ? 'relative overflow-hidden max-h-[170px]' : ''}>
-                <RichTextContent
-                  html={eventDescriptionHtml}
-                  text={eventDescription}
-                  emptyText="Sin descripción registrada."
-                  className="text-sm leading-6 text-slate-600"
-                />
-                {shouldTruncateDescriptionPreview ? (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white via-white/90 to-transparent" />
-                ) : null}
-              </div>
-              {shouldTruncateDescriptionPreview ? (
-                <div className="mt-3">
-                  <a
-                    href={`#${fullDescriptionSectionId}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      const target = document.getElementById(fullDescriptionSectionId);
-                      if (!target) return;
-                      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="inline-flex items-center text-sm font-semibold text-mulberry transition hover:underline"
-                  >
-                    Ver más
-                  </a>
-                </div>
-              ) : null}
-            </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-slate-500">Fecha</p>
@@ -678,13 +645,7 @@ export default function EventDetailsClient({ data }: Props) {
                     Según posición preferida
                   </span>
                 </div>
-                <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-600">
-                  <p>
-                    Ubicamos a cada jugadora según su posición preferida y mantenemos juntas a las
-                    que se inscribieron como equipo. Si alguna cubre otro rol, la verás con un borde
-                    dorado.
-                  </p>
-                </div>
+
                 <SoccerField
                   minUsers={minUsers}
                   maxUsers={maxUsers}
@@ -758,7 +719,7 @@ export default function EventDetailsClient({ data }: Props) {
           )}
 
           <section
-            id={fullDescriptionSectionId}
+            id="event-description-full"
             className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
           >
             <div className="space-y-4">
