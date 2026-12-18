@@ -165,7 +165,9 @@ test('enlace general conserva el retorno y exige aceptación explícita', async 
 
   await visitor.page.getByRole('link', { name: 'Crear cuenta' }).click();
   await expect(visitor.page).toHaveURL(/\/signUp\?next=/);
+  await expect(visitor.page.getByPlaceholder('pelotera@gmail.com')).toBeVisible();
   await visitor.page.goBack();
+  await expect(visitor.page).toHaveURL(new RegExp(`${invitationPath}$`));
   await visitor.page.getByRole('link', { name: 'Iniciar sesión' }).click();
   await expect(visitor.page).toHaveURL(/\/login\?next=/);
   await signIn(visitor.page, teamScenario.player, invitationPath, { navigate: false });
@@ -211,7 +213,9 @@ test('regenerar enlace invalida el anterior y activa el nuevo', async ({
 
   const visitor = await newPage(browser);
   await visitor.page.goto(`/teams/invite/${teamScenario.team.invitationToken}`);
-  await expect(visitor.page.getByText('Este enlace ya no está disponible')).toBeVisible();
+  await expect(
+    visitor.page.getByRole('heading', { name: 'Este enlace ya no está disponible', exact: true })
+  ).toBeVisible();
   await visitor.page.goto(newLink);
   await expect(
     visitor.page.getByRole('heading', {
