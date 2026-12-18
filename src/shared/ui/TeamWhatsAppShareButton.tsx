@@ -35,7 +35,7 @@ export default function TeamWhatsAppShareButton({
     <button
       type="button"
       onClick={sendToWhatsApp}
-      className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white px-4 text-sm font-semibold text-mulberry shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-mulberry/15"
+      className="touch-target inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-mulberry/25 px-4 text-sm font-semibold text-mulberry transition-colors hover:border-mulberry hover:bg-mulberry/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mulberry focus-visible:ring-offset-2"
       aria-label={`Enviar el perfil de ${teamName} por WhatsApp`}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-current">

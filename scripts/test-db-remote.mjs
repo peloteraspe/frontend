@@ -131,7 +131,13 @@ function runSupabaseQuery(filePath) {
 }
 
 function assertTapResults(payload, expectedTests, filePath) {
-  const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+  if (!Array.isArray(payload?.rows)) {
+    throw new Error(
+      `${basename(filePath)}: Supabase CLI returned no rows array; expected ${expectedTests} pgTAP assertions.`
+    );
+  }
+
+  const rows = payload.rows;
   const results = rows.map((row) => String(row?.result ?? ''));
   const plan = results.find((line) => /^1\.\.\d+$/.test(line));
   const passed = results.filter((line) => /^ok\s+\d+\b/.test(line));
@@ -141,7 +147,8 @@ function assertTapResults(payload, expectedTests, filePath) {
   );
 
   if (plan !== `1..${expectedTests}` || passed.length !== expectedTests || failures.length || unexpected.length) {
-    const details = [...failures, ...unexpected].join('\n') || results.join('\n');
+    const summary = `Expected plan 1..${expectedTests}; received ${plan ?? 'no plan'}, ${passed.length} passing assertions and ${rows.length} result rows.`;
+    const details = [summary, ...failures, ...unexpected].join('\n');
     throw new Error(`${basename(filePath)} failed:\n${details}`);
   }
 
