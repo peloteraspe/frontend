@@ -194,31 +194,8 @@ export default function LoginForm() {
             `/signUp?step=3&email=${encodeURIComponent(data.email.trim())}`,
             requestedNextPath
           );
-          let resolvedFromServer = false;
-
-          try {
-            const onboardingResponse = await fetch('/api/onboarding/by-email', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email: normalizedEmail }),
-            });
-
-            if (onboardingResponse.ok) {
-              const onboarding = (await onboardingResponse.json()) as { onboardingStep?: number | null };
-              const completedStep = Number(onboarding.onboardingStep || 0);
-              destination = appendNextPath(
-                completedStep >= 2
-                  ? `/signUp?step=3&email=${encodeURIComponent(data.email.trim())}`
-                  : `/signUp?step=2&email=${encodeURIComponent(data.email.trim())}`,
-                requestedNextPath
-              );
-              resolvedFromServer = true;
-            }
-          } catch {
-            // Fallback to local onboarding state when server lookup is unavailable.
-          }
-
-          if (!resolvedFromServer && typeof window !== 'undefined') {
+          // An unconfirmed sign-in has no session. Only resume a draft saved on this device.
+          if (typeof window !== 'undefined') {
             const raw = window.localStorage.getItem(LOGIN_ONBOARDING_KEY);
             if (raw) {
               try {
@@ -243,7 +220,7 @@ export default function LoginForm() {
           }
 
           setAuthError(
-            'Tu correo no esta confirmado. Te redirigiremos para continuar tu registro.'
+            'Tu correo no está confirmado. Te redirigiremos para continuar tu registro.'
           );
           router.push(destination);
           return;

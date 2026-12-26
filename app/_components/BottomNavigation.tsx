@@ -103,7 +103,7 @@ export default function BottomNavigation() {
 
   const userIsAdmin = Boolean(user && isAdminUser(user as any));
   const accountName = user ? getAccountDisplayName(user) : 'Usuario';
-  const pendingInvitationCount = usePendingTeamInvitationCount(Boolean(user));
+  const pendingInvitationCount = usePendingTeamInvitationCount(user?.id ?? null);
   const featuredTeam = useFeaturedTeam(Boolean(user));
 
   const hiddenRoutes = ['/login', '/signUp', '/onboarding', '/auth'];

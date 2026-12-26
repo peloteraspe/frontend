@@ -29,6 +29,7 @@ export type TeamInvitationScenario = {
   player: ScenarioUser;
   outsider: ScenarioUser;
   team: ScenarioTeam;
+  signupLink: (email: string) => Promise<{ user: User; tokenHash: string }>;
   seedInvitation: (user?: ScenarioUser) => Promise<InvitationRecord>;
   invitationFor: (user: ScenarioUser) => Promise<{ id: number; status: string } | null>;
   membershipCount: (user: ScenarioUser) => Promise<number>;
@@ -124,6 +125,10 @@ async function createScenario(): Promise<TeamInvitationScenario> {
       await admin.from('team').delete().eq('id', teamId);
     }
     if (userIds.length) {
+      const { data: profiles } = await admin.from('profile').select('id').in('user', userIds);
+      if (profiles?.length) {
+        await admin.from('profile_position').delete().in('profile_id', profiles.map(row => row.id));
+      }
       await admin.from('product_analytics_events').delete().in('user_id', userIds);
       await admin.from('product_analytics_events').delete().in('ref_user_id', userIds);
       await admin.from('profile').delete().in('user', userIds);
@@ -211,6 +216,15 @@ async function createScenario(): Promise<TeamInvitationScenario> {
       player,
       outsider,
       team,
+      async signupLink(email) {
+        // Exercise real Supabase confirmation without delivering mail to a test address.
+        const { data, error } = await admin.auth.admin.generateLink({
+          type: 'signup', email, password, options: { data: { gender_identity_confirmed: true } },
+        });
+        if (error) throw error;
+        createdUsers.push(data.user);
+        return { user: data.user, tokenHash: data.properties.hashed_token };
+      },
       async seedInvitation(user = player) {
         const { data, error } = await admin
           .from('team_invitation')

@@ -18,7 +18,8 @@ import SelectComponent, { OptionSelect } from '@core/ui/SelectComponent';
 
 import type { Step, SignupStep1Values } from './signup.types';
 import { fetchCurrentOnboardingState } from '@modules/auth/lib/onboarding.client';
-import { authCallbackUrl, sanitizeNextPath } from '@modules/auth/lib/redirect';
+import { authCallbackUrl, sanitizeNextPath, withAuthReturnPath } from '@modules/auth/lib/redirect';
+import { getSignupErrorMessage } from '@modules/auth/lib/signup-errors';
 import { fetchLevelsOptions, fetchPositionsOptions } from '@modules/users/api/lookups.client';
 import {
   normalizePhoneMetadata,
@@ -85,7 +86,6 @@ export default function SignupClient() {
   const [signupEmail, setSignupEmail] = useState(prefilledEmail);
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
   const [isIdentityConfirmed, setIsIdentityConfirmed] = useState(false);
-  const [isGoogleOnboarding, setIsGoogleOnboarding] = useState(false);
   const [hasActiveSession, setHasActiveSession] = useState(false);
   const [identityError, setIdentityError] = useState<string | undefined>(undefined);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
@@ -131,12 +131,7 @@ export default function SignupClient() {
 
   const [userId, setUserId] = useState<string | null>(null);
 
-  const signupRedirectTo = useMemo(() => {
-    return authCallbackUrl({
-      email: signupEmail.trim() || undefined,
-      nextPath: requestedNextPath,
-    });
-  }, [requestedNextPath, signupEmail]);
+  const signupRedirectTo = authCallbackUrl({ nextPath: requestedNextPath });
 
   const validateEmailAvailability = async (rawEmail: string) => {
     const normalizedEmail = rawEmail.trim().toLowerCase();
@@ -221,7 +216,6 @@ export default function SignupClient() {
           await fetchCurrentOnboardingState(supabase);
 
         if (!user) {
-          setIsGoogleOnboarding(false);
           setHasActiveSession(false);
           const localState = readLoginOnboardingState();
           const normalizedEmail = prefilledEmail.trim().toLowerCase();
@@ -234,6 +228,7 @@ export default function SignupClient() {
           }
 
           if (initialStep === 3) {
+            setRequiresEmailVerification(true);
             setStep(3);
             return;
           }
@@ -270,7 +265,6 @@ export default function SignupClient() {
 
         setSignupEmail(user.email ?? prefilledEmail);
         setUserId(user.id);
-        setIsGoogleOnboarding(authProvider === 'google');
         setHasActiveSession(true);
         setRequiresEmailVerification(!user.email_confirmed_at);
         setValue('username', initialUsername);
@@ -369,15 +363,21 @@ export default function SignupClient() {
           toast.error(message);
           return;
         }
-        const safeMessage = getSafeAuthErrorMessage(String(error.message || ''));
-        toast.error(safeMessage || 'No se pudo crear la cuenta. Revisa tus datos e intenta de nuevo.');
+        toast.error(getSignupErrorMessage(error));
         return;
       }
 
-      let currentUser = sign.user ?? null;
+      const currentUser = sign.user ?? null;
       const hasSession = Boolean(sign.session);
 
+      // Supabase intentionally obfuscates an existing confirmed account instead of erroring.
+      if (currentUser?.identities?.length === 0 && !hasSession) {
+        toast('Si ya tienes una cuenta con este correo, inicia sesión con tu contraseña o con Google.');
+        return;
+      }
+
       if (hasSession && currentUser) {
+        setHasActiveSession(true);
         setValue('username', '');
         saveLoginOnboardingState({
           email: signupEmail,
@@ -571,7 +571,7 @@ export default function SignupClient() {
 
       clearLoginOnboardingState();
 
-      if (isGoogleOnboarding && authenticatedUser?.email_confirmed_at) {
+      if (authenticatedUser?.email_confirmed_at) {
         toast.success('Perfil completado. Bienvenida.');
         refreshProfile().catch(() => undefined);
         window.location.href = requestedNextPath || '/';
@@ -630,19 +630,17 @@ export default function SignupClient() {
           const { destination } = await fetchCurrentOnboardingState(supabase);
           toast.success('Cuenta verificada. Bienvenida.');
           refreshProfile().catch(() => undefined);
-          window.location.href = requestedNextPath || destination;
+          window.location.href = withAuthReturnPath(destination, requestedNextPath);
           return true;
         }
 
         return false;
       }
 
+      // Only submit credentials on an explicit click, never on a background timer.
+      if (!showPendingToast) return false;
       if (!signupEmail.trim() || !(password || '').trim()) {
-        if (showPendingToast) {
-          toast.error(
-            'Abre el enlace del correo y vuelve a intentar cuando la verificacion termine.'
-          );
-        }
+        window.location.href = appendNextPath('/login', requestedNextPath);
         return false;
       }
 
@@ -653,6 +651,7 @@ export default function SignupClient() {
       if (error) {
         const message = (error.message || '').toLowerCase();
         if (message.includes('not confirmed') || message.includes('email_not_confirmed')) {
+          toast.error('Tu correo aún no está confirmado. Abre el enlace de verificación.');
           return false;
         }
         const safeMessage = getSafeAuthErrorMessage(String(error.message || ''));
@@ -666,7 +665,7 @@ export default function SignupClient() {
       const { destination } = await fetchCurrentOnboardingState(supabase);
       toast.success('Cuenta verificada. Bienvenida.');
       refreshProfile().catch(() => undefined);
-      window.location.href = requestedNextPath || destination;
+      window.location.href = withAuthReturnPath(destination, requestedNextPath);
       return true;
     } catch {
       toast.error('No se pudo validar tu verificacion.');
@@ -678,18 +677,25 @@ export default function SignupClient() {
   };
 
   const handleResendVerification = async () => {
+    if (resendingVerification) return;
+    if (!signupEmail.trim()) {
+      toast.error('Ingresa el correo de tu cuenta para reenviar la verificación.');
+      return;
+    }
     setResendingVerification(true);
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email: signupEmail.trim(),
+        email: signupEmail.trim().toLowerCase(),
         options: { emailRedirectTo: signupRedirectTo },
       });
       if (error) {
-        toast.error(error.message || 'No se pudo reenviar el correo de verificacion.');
+        toast.error(getSignupErrorMessage(error));
         return;
       }
-      toast.success('Correo de verificacion reenviado.');
+      toast.success('Correo de verificación reenviado.');
+    } catch {
+      toast.error('No se pudo reenviar el correo de verificación. Intenta nuevamente.');
     } finally {
       setResendingVerification(false);
     }
@@ -975,8 +981,8 @@ export default function SignupClient() {
           </h2>
 
           <p className="text-slate-700 mt-3 text-sm md:text-base">
-            Te enviamos un enlace a <strong>{signupEmail}</strong>. Cuando verifiques, te
-            redirigiremos automáticamente para continuar.
+            Abre el enlace que enviamos a <strong>{signupEmail}</strong>. Si lo abriste en otro
+            dispositivo, vuelve aquí y pulsa «Ya verifiqué mi correo».
           </p>
 
           <div className="mt-5 flex flex-col gap-3">

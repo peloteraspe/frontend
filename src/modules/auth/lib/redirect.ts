@@ -10,7 +10,21 @@ export function sanitizeNextPath(value: string | null | undefined) {
   if (!next) return null;
   if (!next.startsWith('/')) return null;
   if (next.startsWith('//')) return null;
+  if (/[\\\u0000-\u001f\u007f]/.test(next)) return null;
   if (next.startsWith('/auth/callback')) return null;
+  return next;
+}
+
+// Finish authentication/onboarding before returning to an invitation or other destination.
+export function withAuthReturnPath(destination: string, nextPath?: string | null) {
+  const next = sanitizeNextPath(nextPath);
+  if (!next) return destination;
+  const url = new URL(destination, 'https://peloteras.invalid');
+  if (url.pathname.startsWith('/auth/')) return destination;
+  if (url.pathname === '/signUp' || url.pathname === '/login') {
+    url.searchParams.set('next', next);
+    return `${url.pathname}${url.search}${url.hash}`;
+  }
   return next;
 }
 
@@ -67,7 +81,6 @@ function buildAuthUrl(pathname: string, options?: RedirectOptions) {
 }
 
 export function authCallbackUrl(options?: {
-  email?: string | null;
   nextPath?: string | null;
   fallbackOrigin?: string | null;
 }) {
@@ -75,7 +88,6 @@ export function authCallbackUrl(options?: {
   return buildAuthUrl('/auth/callback', {
     fallbackOrigin: options?.fallbackOrigin,
     query: {
-      ...(options?.email ? { email: options.email } : {}),
       ...(safeNextPath ? { next: safeNextPath } : {}),
     },
   });

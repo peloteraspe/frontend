@@ -4,21 +4,22 @@ import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { parseOauthCallbackParams } from '@core/auth/parse-oauth-callback';
 import { getBrowserSupabase } from '@core/api/supabase.browser';
+import { getOnboardingDestination } from '@modules/auth/lib/onboarding-state';
+import { sanitizeNextPath, withAuthReturnPath } from '@modules/auth/lib/redirect';
 import soccerBall from '@core/assets/soccer-ball.svg';
 
 export default function AuthCallback() {
   const didRun = useRef(false);
   const hasNavigated = useRef(false);
-  const [debugSearch, setDebugSearch] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState('Verificando tu cuenta…');
 
   useEffect(() => {
     if (didRun.current) return;
     didRun.current = true;
 
-    setDebugSearch(window.location.search);
-
     const supabase = getBrowserSupabase();
+    const { error, error_code, error_description, next } = parseOauthCallbackParams(window.location.href);
+    const requestedNextPath = sanitizeNextPath(next);
     const withTimeout = async <T,>(
       promise: PromiseLike<T>,
       timeoutMs: number,
@@ -38,15 +39,8 @@ export default function AuthCallback() {
       if (hasNavigated.current) return;
       hasNavigated.current = true;
 
-      const safeTarget =
-        typeof target === 'string' &&
-        target.startsWith('/') &&
-        !target.startsWith('//') &&
-        !target.startsWith('/auth/callback')
-          ? target
-          : '/';
-
-      window.location.replace(safeTarget);
+      const safeTarget = sanitizeNextPath(target) || '/';
+      window.location.replace(withAuthReturnPath(safeTarget, requestedNextPath));
     };
 
     const resolveDestinationFromCurrentAuth = async () => {
@@ -60,7 +54,7 @@ export default function AuthCallback() {
         )) as Awaited<ReturnType<typeof supabase.auth.getUser>>;
         currentUser = userResult.data.user;
       } catch {
-        return '/';
+        return '/login';
       }
 
       if (!currentUser) {
@@ -68,7 +62,6 @@ export default function AuthCallback() {
       }
 
       const isEmailConfirmed = Boolean(currentUser.email_confirmed_at);
-      const emailParam = currentUser.email ? `&email=${encodeURIComponent(currentUser.email)}` : '';
 
       try {
         const profileResult = (await withTimeout(
@@ -93,22 +86,10 @@ export default function AuthCallback() {
         const profileRows = profileResult.data;
         const profile = Array.isArray(profileRows) ? profileRows[0] : null;
 
-        const completedStep =
-          typeof profile?.onboarding_step === 'number' ? profile.onboarding_step : 0;
-        const isProfileComplete = profile?.is_profile_complete === true;
-
-        if (isProfileComplete) {
-          return isEmailConfirmed ? '/' : `/signUp?step=3${emailParam}`;
-        }
-
-        if (completedStep >= 2) {
-          return !isEmailConfirmed ? `/signUp?step=3${emailParam}` : '/signUp?step=2';
-        }
-
-        return '/signUp?step=2';
+        return getOnboardingDestination(profile, isEmailConfirmed, currentUser.email, true);
       } catch {
         // If profile lookup fails but session exists, never block user in callback.
-        return isEmailConfirmed ? '/' : `/signUp?step=3${emailParam}`;
+        return '/signUp?step=2';
       }
     };
 
@@ -139,16 +120,12 @@ export default function AuthCallback() {
       const currentUrl = new URL(window.location.href);
       const searchParams = currentUrl.searchParams;
       const hashParams = new URLSearchParams(currentUrl.hash.replace(/^#/, ''));
-      const { error, error_code, error_description, next } = parseOauthCallbackParams(
-        window.location.href
-      );
 
       const readParam = (key: string) => searchParams.get(key) || hashParams.get(key) || null;
 
       const code = readParam('code');
       const tokenHash = readParam('token_hash');
       const type = readParam('type');
-      const email = readParam('email');
 
       if (tokenHash && type) {
         setStatusMessage('Confirmando tu correo…');
@@ -158,12 +135,10 @@ export default function AuthCallback() {
         });
         if (verifyError) {
           const msg = encodeURIComponent(verifyError.message || 'Error verificando enlace');
-          if (
-            String(verifyError.message || '')
-              .toLowerCase()
-              .includes('expired')
-          ) {
-            navigate('/auth/forgot-password?message=link_expired');
+          if (verifyError.code === 'otp_expired' || /expired/i.test(verifyError.message)) {
+            navigate(type === 'recovery'
+              ? '/auth/forgot-password?message=link_expired'
+              : '/login?message=link_expired');
           } else {
             navigate(`/login?error=${msg}`);
           }
@@ -192,34 +167,11 @@ export default function AuthCallback() {
               const rawMessage = exchangeError.message || 'Error procesando autenticacion';
               const lowerMessage = rawMessage.toLowerCase();
               if (
-                lowerMessage.includes('pkce code verifier not found') ||
-                lowerMessage.includes('both auth code and code verifier should be non-empty')
+                lowerMessage.includes('code verifier') ||
+                lowerMessage.includes('code_verifier')
               ) {
-                if (email) {
-                  try {
-                    const response = await fetch('/api/onboarding/by-email', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ email }),
-                    });
-
-                    if (response.ok) {
-                      const onboarding = (await response.json()) as { emailConfirmed?: boolean };
-                      if (onboarding.emailConfirmed) {
-                        setStatusMessage('Cuenta verificada. Iniciando sesión…');
-                        navigate(
-                          '/login?message=Tu correo ya fue verificado. Inicia sesión para continuar.'
-                        );
-                        return;
-                      }
-                    }
-                  } catch {
-                    // Fall through to generic PKCE message below.
-                  }
-                }
-
                 navigate(
-                  '/login?message=No pudimos abrir tu sesión automaticamente despues de verificar el correo. Inicia sesión para continuar.'
+                  '/login?message=Inicia sesión para continuar en este dispositivo.'
                 );
                 return;
               }
@@ -259,14 +211,7 @@ export default function AuthCallback() {
 
       const destination = await resolveDestinationFromCurrentAuth();
 
-      const nextDestination =
-        typeof next === 'string' &&
-        next.startsWith('/') &&
-        !next.startsWith('//') &&
-        !next.startsWith('/auth/callback')
-          ? next
-          : null;
-      navigate(nextDestination || destination);
+      navigate(destination);
     };
 
     let timeoutId: number | null = null;
@@ -307,9 +252,6 @@ export default function AuthCallback() {
         <p className="text-slate-900 font-semibold">Un momento…</p>
         <p className="mt-2 text-sm text-slate-600">{statusMessage}</p>
 
-        {process.env.NODE_ENV === 'development' && (
-          <p className="mt-3 text-xs text-gray-500">{debugSearch}</p>
-        )}
       </div>
     </div>
   );

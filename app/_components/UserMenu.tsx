@@ -30,7 +30,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ user = null, loading = false }) => 
   const userIsAdmin = Boolean(user && isAdminUser(user as any));
   const createEventHref = userIsAdmin ? '/admin/events/new' : '/create-event';
   const accountName = user ? getAccountDisplayName(user) : 'Usuario';
-  const pendingInvitationCount = usePendingTeamInvitationCount(Boolean(user));
+  const pendingInvitationCount = usePendingTeamInvitationCount(user?.id ?? null);
   const featuredTeam = useFeaturedTeam(Boolean(user));
   const navLinkClassName =
     'hidden lg:inline-flex h-10 items-center rounded-full px-1 text-[0.92rem] font-eastman-bold font-bold tracking-[0.015em] text-mulberry/85 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mulberry/25';
