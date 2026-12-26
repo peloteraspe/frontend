@@ -2,6 +2,12 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { ClipboardDocumentIcon } from '@heroicons/react/24/outline';
+import {
+  OPERATION_NUMBER_MAX_LENGTH,
+  OPERATION_NUMBER_REGEX,
+  OPERATION_NUMBER_HINT,
+  OPERATION_NUMBER_ERROR,
+} from '@modules/payments/lib/operationNumber';
 import OperationNumberModal from '../OperationNumberModal';
 import operationGuideImage from '@core/assets/images/donde-nro-operacion.png';
 import Link from 'next/link';
@@ -26,7 +32,6 @@ type AppliedCoupon = {
 };
 
 const PAYMENT_CONFIRM_TIMEOUT_MS = 12000;
-const OPERATION_NUMBER_REGEX = /^\d{8}$/;
 
 function normalizePaymentType(rawType: unknown) {
   const normalized = String(rawType || '')
@@ -203,7 +208,7 @@ const PaymentStepper = (props: any) => {
     if (!currentUserId) {
       toast.error('Inicia sesión para completar la inscripción.');
       router.push(
-        `/login?message=Inicia sesion para completar la inscripcion&next=${encodeURIComponent(
+        `/login?message=Inicia sesión para completar la inscripcion&next=${encodeURIComponent(
           `/payments/${post.id}`
         )}`
       );
@@ -271,7 +276,7 @@ const PaymentStepper = (props: any) => {
       });
       toast.error('Inicia sesión para completar la inscripción.');
       router.push(
-        `/login?message=Inicia sesion para completar la inscripcion&next=${encodeURIComponent(
+        `/login?message=Inicia sesión para completar la inscripcion&next=${encodeURIComponent(
           `/payments/${post.id}`
         )}`
       );
@@ -292,7 +297,7 @@ const PaymentStepper = (props: any) => {
     if (!OPERATION_NUMBER_REGEX.test(op)) {
       setError('operationNumber', {
         type: 'manual',
-        message: 'El número de operación debe tener 8 dígitos',
+        message: OPERATION_NUMBER_ERROR,
       });
       return;
     }
@@ -515,7 +520,7 @@ const PaymentStepper = (props: any) => {
                   <li>
                     1. Escanea el código QR o realiza el pago usando <strong>{paymentMethodLabel}</strong>.
                   </li>
-                  <li>2. Guarda el número de operación de 8 dígitos.</li>
+                  <li>2. Guarda el código de operación de tu comprobante.</li>
                   <li>3. Regresa aquí para confirmar tu pago.</li>
                 </ol>
 
@@ -673,16 +678,18 @@ const PaymentStepper = (props: any) => {
             <form className="mt-5" onSubmit={handleSubmit(handlePaymentConfirmation)} noValidate>
               <Input
                 label="Número de operación"
-                placeholder="Ingresa los 8 dígitos"
-                inputMode="numeric"
+                placeholder={OPERATION_NUMBER_HINT}
+                inputMode="text"
+                autoCapitalize="none"
+                spellCheck={false}
                 {...register('operationNumber', {
                   required: 'Por favor, ingresa tu número de operación',
                   pattern: {
                     value: OPERATION_NUMBER_REGEX,
-                    message: 'El número de operación debe tener 8 dígitos',
+                    message: OPERATION_NUMBER_ERROR,
                   },
                 })}
-                maxLength={8}
+                maxLength={OPERATION_NUMBER_MAX_LENGTH}
                 errorText={errors.operationNumber?.message as string | undefined}
               />
 

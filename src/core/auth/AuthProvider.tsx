@@ -3,11 +3,13 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { normalizePhoneMetadata } from '@shared/lib/phone';
+import { getPublishedPlayerPath } from '@shared/lib/publicProfilePaths';
 
 type UserLite = {
   id: string;
   email?: string | null;
   username?: string | null;
+  publicProfilePath?: string | null;
   avatar_url?: string | null;
   email_confirmed_at?: string | null;
   emailConfirmed?: boolean;
@@ -141,13 +143,13 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     }
   };
 
-  const loadProfileUsername = async (userId: string) => {
+  const loadAccountProfile = async (userId: string) => {
     const supabase = await getSupabaseClient();
 
     try {
       const { data: rows, error } = await supabase
         .from('profile')
-        .select('id, username')
+        .select('id, username, is_profile_complete, onboarding_step')
         .eq('user', userId)
         .order('id', { ascending: false })
         .limit(1);
@@ -157,17 +159,20 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         return null;
       }
 
-      return rows?.[0]?.username ?? null;
+      return rows?.[0] ?? null;
     } catch (profileErr) {
       console.warn('⚠️ Profile username fetch failed:', profileErr);
       return null;
     }
   };
 
-  const hydrateUsernameFromProfile = (userId: string) => {
-    void loadProfileUsername(userId).then((profileUsername) => {
-      if (profileUsername) {
-        setUser((prev) => (prev ? { ...prev, username: profileUsername } : prev));
+  const hydrateAccountProfile = (userId: string) => {
+    void loadAccountProfile(userId).then((profile) => {
+      if (profile?.username) {
+        const publicProfilePath = getPublishedPlayerPath(profile);
+        setUser((prev) =>
+          prev?.id === userId ? { ...prev, username: profile.username, publicProfilePath } : prev
+        );
       }
     });
   };
@@ -191,7 +196,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         if (directUser && !directUserError) {
           const userData = mapAuthUserToLite(directUser);
           setUser(userData);
-          hydrateUsernameFromProfile(directUser.id);
+          hydrateAccountProfile(directUser.id);
           return;
         } else {
           if (directUserError) {
@@ -239,7 +244,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       const userData = mapAuthUserToLite(sessionUser);
 
       setUser(userData);
-      hydrateUsernameFromProfile(sessionUser.id);
+      hydrateAccountProfile(sessionUser.id);
     } catch (err) {
       const message = errorMessage(err);
       if (shouldClearSessionForError(message)) {
@@ -302,7 +307,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
 
             setUser(userData);
             setLoading(false);
-            hydrateUsernameFromProfile(currentUser.id);
+            hydrateAccountProfile(currentUser.id);
           }
         });
 
