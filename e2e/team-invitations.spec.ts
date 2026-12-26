@@ -94,6 +94,8 @@ test('convocatoria nominada: capitana convoca y jugadora acepta en mobile', asyn
 
   await player.page.goto('/profile#mis-equipos');
   await expect(player.page.getByText(teamScenario.team.name, { exact: true })).toBeVisible();
+  await player.page.reload();
+  await expect(player.page.getByText(teamScenario.team.name, { exact: true })).toBeVisible();
   await player.page.goto(`/equipo/${teamScenario.team.slug}`);
   await expect(player.page.getByText(`@${teamScenario.player.username}`, { exact: true })).toBeVisible();
   await player.context.close();

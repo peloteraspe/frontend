@@ -95,7 +95,6 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [user, setUser] = useState<UserLite>(null);
   const [loading, setLoading] = useState(true);
   const supabasePromiseRef = useRef<Promise<BrowserSupabaseClient> | null>(null);
-  const initializedRef = useRef(false);
 
   const getSupabaseClient = async () => {
     if (!supabasePromiseRef.current) {
@@ -273,13 +272,15 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let unsubscribe: (() => void) | null = null;
     let cancelled = false;
+    // Each effect setup owns its subscription, including React's development remount.
+    let initialized = false;
 
     const initializeAuth = () => {
-      if (cancelled || initializedRef.current) {
+      if (cancelled || initialized) {
         return;
       }
 
-      initializedRef.current = true;
+      initialized = true;
       void (async () => {
         const supabase = await getSupabaseClient();
 

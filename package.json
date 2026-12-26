@@ -26,7 +26,7 @@
     "axios": "^1.13.2",
     "geist": "^1.0.0",
     "google-libphonenumber": "^3.2.44",
-    "next": "latest",
+    "next": "16.5.3",
     "postcss": "8.4.29",
     "qr-scanner": "^1.4.2",
     "react": "19.1.1",
