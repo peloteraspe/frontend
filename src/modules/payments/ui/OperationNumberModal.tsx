@@ -39,7 +39,7 @@ const OperationNumberModal = ({ isOpen, onClose, imageSrc }: OperationNumberModa
         <div className="text-center">
           <h3 className="pr-8 text-lg font-bold text-slate-900">Ubica tu número de operación</h3>
           <p className="mt-1 text-sm text-slate-600">
-            Revisa este ejemplo y copia exactamente los 8 dígitos.
+            Ubica el código en tu comprobante y copia todas sus letras y números.
           </p>
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <Image src={imageSrc} alt="Número de Operación" width={400} height={300} className="h-auto w-full" />
