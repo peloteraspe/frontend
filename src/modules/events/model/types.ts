@@ -3,6 +3,11 @@ export type EventLocation = {
   lng: number;
 };
 
+export type EventCreator = {
+  username: string;
+  avatarUrl: string | null;
+};
+
 export type EventEntity = {
   id: string;
   title: string;
@@ -26,6 +31,7 @@ export type EventEntity = {
   levelName: string;
   createdBy: string;
   createdById: string | null;
+  creator?: EventCreator | null;
   isPublished: boolean;
   isFeatured: boolean;
   approvedCount?: number;

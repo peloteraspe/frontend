@@ -1,122 +1,231 @@
-import Ball from '@core/assets/images/ball.png';
-import Calendar from '@core/assets/images/calendar.png';
-import DoubleBall from '@core/assets/images/double-ball.png';
 import Image from 'next/image';
 import Link from 'next/link';
-import Ubication from '@core/assets/images/ubication.png';
+import { CalendarDaysIcon, ClockIcon, MapPinIcon, UserGroupIcon } from '@heroicons/react/24/outline';
+import Ball from '@core/assets/images/ball.png';
+import DoubleBall from '@core/assets/images/double-ball.png';
+import { StatusBadge } from '@core/ui/Badge';
+import { ButtonWrapper } from '@core/ui/Button';
+import { getEventJoinLabel, isEventJoinDisabled } from '@modules/events/lib/eventJoinState';
+import { getEventTimestamp, hasEventEnded } from '@modules/events/lib/eventTiming';
+import { isVersusEventTypeName } from '@modules/events/lib/eventTypeRules';
+import type { EventEntity } from '@modules/events/model/types';
+import { DEFAULT_EVENT_TIMEZONE } from '@shared/lib/dateTime';
+import { formattedPrice } from '@shared/lib/utils';
+import EventOrganizer from './EventOrganizer';
+import styles from './CardEvent.module.css';
 
-interface CardEventProps {
-  typeEvent: string;
-  levelText: string;
-  matchText: string;
-  dateText: string;
-  textLocation: string;
-  price: string;
-  priceCaption?: string;
-  badge: React.ReactNode[];
-  button: React.ReactNode;
-  detailsHref: string;
-  compact?: boolean;
-  active?: boolean;
+type Props = {
+  event: EventEntity;
+  active: boolean;
+  onOpenJoinFlow: (eventId: string, isVersus: boolean) => void;
+};
+
+const dateFormat = new Intl.DateTimeFormat('es-PE', {
+  timeZone: DEFAULT_EVENT_TIMEZONE,
+  weekday: 'long',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+});
+const timeFormat = new Intl.DateTimeFormat('es-PE', {
+  timeZone: DEFAULT_EVENT_TIMEZONE,
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+});
+
+function getSchedule(event: EventEntity) {
+  const start = getEventTimestamp(event.startTime);
+  if (start === null) return null;
+  const end = getEventTimestamp(event.endTime);
+  const parts = dateFormat.formatToParts(start);
+  const day = parts.find((part) => part.type === 'day')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value.replace('.', '');
+  const weekday = parts.find((part) => part.type === 'weekday')?.value ?? '';
+
+  return {
+    day,
+    month,
+    weekday: weekday.charAt(0).toUpperCase() + weekday.slice(1),
+    fullDate: dateFormat.format(start),
+    hours: end !== null && end > start ? timeFormat.formatRange(start, end) : timeFormat.format(start),
+  };
 }
 
-const CardEvent: React.FC<CardEventProps> = ({
-  typeEvent,
-  levelText,
-  matchText,
-  dateText,
-  textLocation,
-  price,
-  priceCaption,
-  badge,
-  button,
-  detailsHref,
-  compact = false,
-  active = false,
-}) => {
-  const eventIcon = typeEvent.toLowerCase().includes('pichanga') ? Ball : DoubleBall;
+function getLocation(event: EventEntity) {
+  const district = event.district?.trim();
+  const address = event.locationText?.trim().replace(/,\s*(Provincia de Lima,\s*)?Per[uú]$/i, '');
+  const venue = event.placeText?.trim() || address;
+  if (!venue || venue === 'Ubicación por confirmar') return district || 'Ubicación por confirmar';
+  if (!district || venue.toLowerCase().includes(district.toLowerCase())) return venue;
+  return `${district} · ${venue.replace(/,\s*Lima$/i, '')}`;
+}
+
+function EventRegistration({
+  event,
+  isVersus,
+  onOpenJoinFlow,
+}: Pick<Props, 'event' | 'onOpenJoinFlow'> & { isVersus: boolean }) {
+  const state = {
+    isVersus,
+    isPastEvent: hasEventEnded(event.endTime, undefined, event.startTime),
+    isPublished: event.isPublished,
+    isSoldOut: event.isSoldOut === true,
+    viewerHasApprovedRegistration: event.viewerHasApprovedRegistration,
+    viewerHasPendingRegistration: event.viewerHasPendingRegistration,
+  };
+  const disabled = isEventJoinDisabled(state);
+  const reserved =
+    isVersus &&
+    state.isSoldOut &&
+    !state.isPastEvent &&
+    !state.viewerHasApprovedRegistration &&
+    !state.viewerHasPendingRegistration &&
+    event.pendingTeamRegistrationCount > 0;
+  const label = reserved ? 'Lugares reservados' : getEventJoinLabel(state);
+  const places = event.placesLeft;
+  const unit = event.priceUnit === 'team' ? 'equipo' : 'jugadora';
+
+  return (
+    <div className={`${styles.registration} pointer-events-none relative z-20 min-w-0`}>
+      <div>
+        <p className="font-eastman-bold text-[clamp(19px,5.5cqw,24px)] leading-tight text-mulberry tabular-nums">
+          {event.price === 0 ? 'Gratis' : formattedPrice(event.price)}
+        </p>
+        {event.price > 0 && <p className="mt-0.5 text-xs text-slate-600">Por {unit}</p>}
+      </div>
+
+      {disabled ? (
+        <StatusBadge
+          variant={
+            !state.isPastEvent && state.viewerHasApprovedRegistration
+              ? 'success'
+              : !state.isPastEvent && state.viewerHasPendingRegistration
+                ? 'warning'
+                : 'default'
+          }
+          className="max-w-full justify-center !px-3 !py-1.5 text-center !text-[13px] leading-4"
+        >
+          {label}
+        </StatusBadge>
+      ) : (
+        <div className="flex min-w-0 max-w-full flex-col items-center gap-2">
+          <ButtonWrapper
+            width="fit-content"
+            className="pointer-events-auto max-w-full !min-h-[44px] !rounded-full !px-3.5 !py-2 text-[14px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mulberry"
+            onClick={() => onOpenJoinFlow(event.id, isVersus)}
+          >
+            {isVersus ? 'Inscribir equipo' : label}
+          </ButtonWrapper>
+          {places > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+              <UserGroupIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+              {places === 1 ? '1 cupo libre' : `${places} cupos libres`}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function CardEvent({ event, active, onOpenJoinFlow }: Props) {
+  const schedule = getSchedule(event);
+  const title = event.title?.trim() || 'Evento sin título';
+  const location = getLocation(event);
+  const level = event.levelName?.trim();
+  const isVersus = event.registrationMode === 'team' || isVersusEventTypeName(event.eventTypeName);
+  const type = event.eventTypeName?.trim() || 'Partido';
+  // Older individual events have no catalog entry and are returned as "Partido".
+  const isFreePlay =
+    /^pichanga( libre)?$/i.test(type) ||
+    (type === 'Partido' && event.registrationMode === 'individual');
+  const format = isVersus ? 'Versus de equipos' : isFreePlay ? 'Pichanga libre' : type;
+  const icon = isVersus ? DoubleBall : isFreePlay ? Ball : null;
 
   return (
     <article
       className={[
-        'premium-card group relative w-full overflow-hidden p-5 transition duration-300 hover:-translate-y-0.5 hover:border-mulberry/20 hover:shadow-[0_28px_60px_-40px_rgba(84,8,111,0.35)] focus-within:border-mulberry/30 focus-within:shadow-[0_24px_54px_-38px_rgba(84,8,111,0.4)] sm:grid sm:items-start sm:p-6',
-        compact
-          ? 'sm:grid-cols-[72px_minmax(0,1fr)_148px] sm:gap-4'
-          : 'sm:grid-cols-[76px_minmax(0,1fr)_176px] sm:gap-5',
+        styles.card,
+        'premium-card w-full min-w-0 transition-shadow hover:border-mulberry/25 hover:shadow-[0_12px_30px_-20px_rgba(84,8,111,0.3)] focus-within:border-mulberry/40',
         active ? '!border-mulberry/35 bg-mulberry/[0.025]' : '',
       ].join(' ')}
     >
-      <Link
-        href={detailsHref}
-        aria-label={`Ver detalles de ${matchText}`}
-        className="absolute inset-0 z-10 rounded-[inherit] focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-mulberry/20"
-      />
+      {schedule ? (
+        <time
+          dateTime={event.startTime}
+          className="w-14 self-start overflow-hidden rounded-lg border border-mulberry/15 text-center text-mulberry"
+        >
+          <span className="sr-only">{schedule.fullDate}</span>
+          <span aria-hidden="true" className="block bg-[#FDE3DB] py-1 text-[11px] font-bold uppercase tracking-widest">
+            {schedule.month}
+          </span>
+          <span aria-hidden="true" className="block py-1 font-eastman-bold text-[26px] leading-tight">
+            {schedule.day}
+          </span>
+        </time>
+      ) : (
+        <CalendarDaysIcon aria-hidden="true" className="h-12 w-12 self-start rounded-lg bg-mulberry/5 p-2.5 text-mulberry" />
+      )}
 
-      <div className="pointer-events-none hidden h-full items-start justify-center sm:flex">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[linear-gradient(180deg,rgba(240,129,91,0.16)_0%,rgba(84,8,111,0.08)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
-          <Image src={eventIcon} alt="" aria-hidden="true" width={42} height={42} />
-        </div>
-      </div>
-
-      <div className="pointer-events-none min-w-0 py-0.5">
-        <p className="text-xs font-bold tracking-[0.08em] text-mulberry/75">
-          {levelText}
+      <header className="min-w-0 self-center">
+        <p className="flex items-center gap-1.5 text-[clamp(12px,2.4cqw,13px)] font-medium leading-[1.4] text-slate-600">
+          {icon && (
+            <Image
+              src={icon}
+              alt=""
+              width={32}
+              height={32}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+          )}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-4 overflow-hidden">
+            <span className="font-bold text-mulberry">{format}</span>
+            {level && level !== 'Sin nivel' && (
+              <span className="relative">
+                <span aria-hidden="true" className="absolute -left-2.5 text-slate-500">·</span>
+                <span className="sr-only">Nivel </span>{level}
+              </span>
+            )}
+          </span>
         </p>
-
-        <h3 className="mt-2 break-words font-poppins text-lg font-bold leading-6 text-slate-900">
-          {matchText}
+        <h3 className="mt-1 font-poppins text-[clamp(18px,3.5cqw,22px)] font-bold leading-tight text-slate-900 [overflow-wrap:anywhere] [text-wrap:balance]">
+          <Link
+            href={`/events/${event.id}`}
+            aria-label={`Ver detalles de ${title}`}
+            className="block min-h-[24px] after:absolute after:inset-0 after:z-10 after:rounded-xl hover:text-mulberry focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-mulberry"
+          >
+            {title}
+          </Link>
         </h3>
+      </header>
 
-        <div className="mt-3 flex min-w-0 items-start gap-2 text-sm font-medium leading-5 text-slate-600">
-          <Image
-            src={Calendar}
-            alt=""
-            aria-hidden="true"
-            width={16}
-            height={16}
-            className="mt-0.5 shrink-0 opacity-80"
+      <div className={`${styles.details} pointer-events-none min-w-0 space-y-2 text-[clamp(14px,2.5cqw,16px)] leading-5`}>
+        <p className="flex items-start gap-2 font-semibold text-slate-800">
+          <ClockIcon aria-hidden="true" className="mt-0.5 h-[18px] w-[18px] shrink-0 text-plum" />
+          {schedule ? (
+            <span>
+              <span aria-hidden="true">{schedule.weekday}, </span>
+              <span className="inline-block">{schedule.hours}</span>
+            </span>
+          ) : (
+            event.dateLabel || 'Fecha por confirmar'
+          )}
+        </p>
+        <p className="flex items-start gap-2 text-slate-600">
+          <MapPinIcon aria-hidden="true" className="mt-0.5 h-[18px] w-[18px] shrink-0 text-plum" />
+          <span className="min-w-0 break-words [text-wrap:pretty]">{location}</span>
+        </p>
+        <div className="relative z-20 flex pr-4 text-[13px]">
+          <EventOrganizer
+            creator={event.creator}
+            fallbackName={event.createdBy}
+            labelClassName="font-medium text-slate-600"
           />
-          <span className="min-w-0 break-words">{dateText}</span>
         </div>
-
-        <div className="mt-2 flex min-w-0 items-start gap-2 text-sm font-medium leading-5 text-slate-600">
-          <Image
-            src={Ubication}
-            alt=""
-            aria-hidden="true"
-            width={16}
-            height={16}
-            className="mt-0.5 shrink-0 opacity-80"
-          />
-          <span className="min-w-0 break-words line-clamp-2">{textLocation}</span>
-        </div>
-
-        {badge?.length ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {badge.map((badgeItem, index) => (
-              <div key={index} className="max-w-full">
-                {badgeItem}
-              </div>
-            ))}
-          </div>
-        ) : null}
       </div>
 
-      <div className="pointer-events-none relative z-20 mt-5 flex items-end justify-between gap-3 border-t border-slate-100 pt-4 sm:mt-0 sm:h-full sm:flex-col sm:items-end sm:border-0 sm:pt-0">
-        <div className="flex min-h-10 max-w-full items-start justify-end">{button}</div>
-        <div className="mt-auto text-right">
-          <p className="whitespace-nowrap font-eastman text-2xl font-bold leading-none text-mulberry sm:text-3xl">
-            {price}
-          </p>
-          {priceCaption ? (
-            <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-              {priceCaption}
-            </p>
-          ) : null}
-        </div>
-      </div>
+      <EventRegistration event={event} isVersus={isVersus} onOpenJoinFlow={onOpenJoinFlow} />
     </article>
   );
-};
-
-export default CardEvent;
+}

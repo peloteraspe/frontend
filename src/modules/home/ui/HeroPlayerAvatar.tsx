@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import PlayerAvatar from '@shared/ui/PlayerAvatar';
 import type { HeroVerifiedPlayer } from '@modules/home/model/heroVerifiedPlayer';
 import { buildPublicPlayerPath } from '@shared/lib/publicProfilePaths';
 
@@ -18,29 +19,12 @@ export default function HeroPlayerAvatar({
       aria-label={`Ver perfil de @${player.profileHandle}`}
       className="group cursor-ball-action relative block rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
-      <span
-        className="relative flex items-center justify-center overflow-hidden rounded-full border border-mulberry/40 bg-[#F9BDAF] font-eastman-bold text-mulberry shadow-[0_0_0_1px_#54086F,0_6px_16px_-8px_rgba(84,8,111,0.22)] transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110"
+      <PlayerAvatar
+        initials={player.initials}
+        avatarUrl={player.avatarUrl}
+        className="transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110"
         style={{ width: size, height: size, fontSize: 'clamp(8px, 2.3cqw, 11px)' }}
-      >
-        {player.initials}
-        {player.avatarUrl && (
-          <img
-            key={player.avatarUrl}
-            src={player.avatarUrl}
-            alt=""
-            className="absolute inset-0 h-full w-full bg-white object-cover opacity-0"
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onLoad={(event) => {
-              event.currentTarget.style.opacity = '1';
-            }}
-            onError={(event) => {
-              event.currentTarget.hidden = true;
-            }}
-          />
-        )}
-      </span>
+      />
       <span
         aria-hidden="true"
         className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 z-30 w-max max-w-[11rem] -translate-x-1/2 translate-y-1 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-center opacity-0 shadow-[0_12px_30px_rgba(15,23,42,0.16)] backdrop-blur-sm transition duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"

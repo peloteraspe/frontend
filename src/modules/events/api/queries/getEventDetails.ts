@@ -1,4 +1,5 @@
 import { getServerSupabase } from '@core/api/supabase.server';
+import { resolveAvatarUrl } from '@shared/lib/playerAvatar';
 import { getAdminSupabase } from '@core/api/supabase.admin';
 import { backendFetch, backendUrl } from '@core/api/backend';
 import { log } from '@core/lib/logger';
@@ -6,6 +7,7 @@ import { getViewerRegistrationStatesByEventIds } from '@modules/events/api/queri
 import { getPlacesLeft, isEventSoldOut } from '@modules/events/lib/eventCapacity';
 import { isAdmin } from '@shared/lib/auth/isAdmin';
 import { getEventCatalogs } from '@modules/events/api/queries/getEventCatalogs';
+import { getEventCreators } from './getEventCreators';
 import { getEventTeamRegistrations } from '@modules/events/api/queries/getTeamEventRegistrations';
 import { resolveEventRegistrationMode } from '@modules/events/lib/eventTypeRules';
 
@@ -40,22 +42,6 @@ type PlayerPositionRow = {
   id: number | string;
   name: string | null;
 };
-
-function resolveAvatarUrl(metadata: Record<string, unknown> | null | undefined) {
-  const candidates = [
-    metadata?.avatar,
-    metadata?.avatar_url,
-    metadata?.picture,
-    metadata?.photoURL,
-    metadata?.profile_image_url,
-  ];
-
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-  }
-
-  return null;
-}
 
 function uniqueNumbers(values: Array<number | string | null | undefined>) {
   const ids = new Set<number>();
@@ -361,6 +347,7 @@ export async function getEventDetails(id: string) {
       viewerTeamContext,
       teamRegistrations,
       catalogs,
+      creators,
     ] = await Promise.all([
       getEventFeaturesByEventId(supabase, eventId),
       getApprovedAssistantsByEventId(supabase, eventId),
@@ -368,6 +355,7 @@ export async function getEventDetails(id: string) {
       getViewerTeamContext(supabase),
       getEventTeamRegistrations(eventId),
       getEventCatalogs(),
+      getEventCreators([data.created_by_id]),
     ]);
     const eventTypeName =
       catalogs.eventTypes.find((eventType) => Number(eventType.id) === Number((data as any).EventType))
@@ -397,6 +385,7 @@ export async function getEventDetails(id: string) {
     const pendingTeamRegistrationCount = activeTeamRegistrationCount - approvedTeamRegistrationCount;
     return {
       ...data,
+      creator: creators.get(data.created_by_id) ?? null,
       eventTypeName,
       registrationMode,
       featuresData,

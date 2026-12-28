@@ -2,6 +2,7 @@ import 'server-only';
 
 import { unstable_cache } from 'next/cache';
 import { connection } from 'next/server';
+import { resolveAvatarUrl } from '@shared/lib/playerAvatar';
 import { getAdminSupabase } from '@core/api/supabase.admin';
 import { log } from '@core/lib/logger';
 import {
@@ -16,22 +17,6 @@ export type HeroCommunitySnapshot = {
 };
 
 const HERO_PLAYER_CACHE_SECONDS = 30 * 60;
-
-function resolveAvatarUrl(metadata: Record<string, unknown>) {
-  const candidates = [
-    metadata.avatar,
-    metadata.avatar_url,
-    metadata.picture,
-    metadata.photoURL,
-    metadata.profile_image_url,
-  ];
-
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-  }
-
-  return null;
-}
 
 async function loadHeroVerifiedPlayers(): Promise<HeroCommunitySnapshot> {
   const adminSupabase = getAdminSupabase();

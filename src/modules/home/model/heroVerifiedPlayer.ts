@@ -7,12 +7,7 @@ export type HeroVerifiedPlayer = {
 export const OUTER_NODE_COUNT = 52;
 export const INNER_NODE_COUNT = 18;
 
-const NON_ALPHANUMERIC = new RegExp('[^\\p{L}\\p{N}]', 'gu');
-
-export function profileInitials(username: string) {
-  const letters = username.normalize('NFC').replace(NON_ALPHANUMERIC, '');
-  return Array.from(letters).slice(0, 2).join('').toLocaleUpperCase('es') || 'PL';
-}
+export { profileInitials } from '@shared/lib/playerAvatar';
 
 export function sampleHeroPlayers(players: readonly HeroVerifiedPlayer[]) {
   // Shuffle just the slots we can render, without changing the cached pool.
