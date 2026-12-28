@@ -4,10 +4,13 @@ import {
   buildPublicTeamPath,
   getPublishedPlayerPath,
   legacyPlayerRedirect,
+  normalizePlayerHandle,
 } from '../src/shared/lib/publicProfilePaths';
 
 test('los enlaces de jugadoras usan guiones y conservan los demás caracteres', () => {
   expect(buildPublicPlayerPath('Sherley C')).toBe('/jugadora/@sherley-c');
+  expect(normalizePlayerHandle('%40sherley-c')).toBe('sherley-c');
+  expect(normalizePlayerHandle('%40Mar%C3%ADa%20Sol')).toBe('maría-sol');
   expect(buildPublicPlayerPath('  @María  Del Carmen  ')).toBe('/jugadora/@mar%C3%ADa-del-carmen');
   expect(buildPublicPlayerPath('Ana_2.0')).toBe('/jugadora/@ana_2.0');
   expect(buildPublicPlayerPath('Ana-María Del Carmen')).toBe('/jugadora/@ana-mar%C3%ADa-del-carmen');
