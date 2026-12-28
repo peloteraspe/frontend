@@ -2,12 +2,14 @@
 
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
-import Link from 'next/link';
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { createRef, useCallback, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import type { HeroVerifiedPlayer } from '@modules/home/model/heroVerifiedPlayer';
-import HeroPlayerHoverCard from '@modules/home/ui/HeroPlayerHoverCard';
-import { buildPublicPlayerPath } from '@shared/lib/publicProfilePaths';
+import {
+  INNER_NODE_COUNT,
+  OUTER_NODE_COUNT,
+  type HeroVerifiedPlayer,
+} from '@modules/home/model/heroVerifiedPlayer';
+import HeroPlayerAvatar from '@modules/home/ui/HeroPlayerAvatar';
 
 type HeroSoccerBallProps = {
   players: HeroVerifiedPlayer[];
@@ -25,14 +27,10 @@ type NodeSpec = {
 
 const NETWORK_SCALE = 0.72;
 const OUTER_RADIUS = 3.34;
-const OUTER_NODE_COUNT = 52;
-const INNER_NODE_COUNT = 18;
-const DISPLAY_NODE_COUNT = 18;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const RIM_COLOR = '#F9BDAF';
 const CORE_COLOR = '#FFF7F2';
 const PRIMARY_COLOR = '#F0815B';
-const MULBERRY_COLOR = '#54086F';
 const PLUM_COLOR = '#744D7C';
 const AVATAR_OFFSET = 0.1;
 const DRAG_SENSITIVITY = 0.0062;
@@ -116,25 +114,6 @@ function mulberry32(initialSeed: number) {
   };
 }
 
-function seededShuffle<T>(items: T[], seed: number) {
-  const result = [...items];
-  if (result.length <= 1) return result;
-
-  const random = mulberry32(seed || 1);
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1));
-    const current = result[index];
-    result[index] = result[swapIndex];
-    result[swapIndex] = current;
-  }
-
-  return result;
-}
-
-function hasDisplayAvatar(player: HeroVerifiedPlayer) {
-  return typeof player.avatarUrl === 'string' && player.avatarUrl.trim().length > 0;
-}
-
 function nodeShowcaseScore(node: NodeSpec) {
   const [x, y, z] = node.position;
   const radius = Math.max(Math.sqrt(x * x + y * y + z * z), 1);
@@ -153,19 +132,6 @@ function orderNodesForShowcase(nodes: NodeSpec[]) {
     if (scoreDifference !== 0) return scoreDifference;
     return left.id.localeCompare(right.id);
   });
-}
-
-function selectPlayersForDisplay(players: HeroVerifiedPlayer[], seed: number) {
-  const playersWithAvatar = seededShuffle(
-    players.filter((player) => hasDisplayAvatar(player)),
-    seed ^ 0xc2b2ae35
-  );
-  const playersWithoutAvatar = seededShuffle(
-    players.filter((player) => !hasDisplayAvatar(player)),
-    seed ^ 0x27d4eb2f
-  );
-
-  return [...playersWithAvatar, ...playersWithoutAvatar].slice(0, DISPLAY_NODE_COUNT);
 }
 
 function createOuterNodes() {
@@ -278,14 +244,9 @@ function buildBridgeSegments(innerNodes: NodeSpec[], outerNodes: NodeSpec[]) {
 const NETWORK_DATA = (() => {
   const outerNodes = createOuterNodes();
   const innerNodes = createInnerNodes();
-  const displayNodes = orderNodesForShowcase([
-    ...outerNodes.filter((_, index) => index % 2 === 0),
-    ...innerNodes.filter((_, index) => index % 2 === 0),
-  ]);
+  const displayNodes = orderNodesForShowcase([...outerNodes, ...innerNodes]);
 
   return {
-    outerNodes,
-    innerNodes,
     displayNodes,
     outerSegments: buildSegments(outerNodes, 2, 1.9, 0.55),
     innerSegments: buildSegments(innerNodes, 2, 2.2, 0.55),
@@ -343,179 +304,100 @@ function SceneReady({ onReady }: { onReady?: () => void }) {
 }
 
 function NetworkNodes({
-  nodes,
-  activeNodeIds,
-  assignedPlayerByNodeId,
+  players,
   htmlPortalRef,
-}: {
-  nodes: NodeSpec[];
-  activeNodeIds: Set<string>;
-  assignedPlayerByNodeId: Map<string, HeroVerifiedPlayer>;
-  htmlPortalRef: RefObject<HTMLElement>;
-}) {
-  return (
-    <>
-      {nodes.map((node) => {
-        const isOuter = node.kind === 'outer';
-        const isActive = activeNodeIds.has(node.id);
-        const player = assignedPlayerByNodeId.get(node.id) ?? null;
-        const coreColor = isOuter ? CORE_COLOR : isActive ? PRIMARY_COLOR : RIM_COLOR;
-        const haloColor = isActive ? PRIMARY_COLOR : isOuter ? RIM_COLOR : PLUM_COLOR;
-        const emissiveIntensity = isActive ? 0.9 : isOuter ? 0.48 : 0.34;
-        const avatarOffset = new THREE.Vector3(...node.position)
-          .normalize()
-          .multiplyScalar(AVATAR_OFFSET);
-
-        return (
-          <group key={node.id} position={node.position}>
-            {!player ? (
-              <mesh>
-                <sphereGeometry args={isActive ? [node.size * 1.12, 10, 10] : [node.size, 8, 8]} />
-                <meshStandardMaterial
-                  color={coreColor}
-                  emissive={haloColor}
-                  emissiveIntensity={emissiveIntensity}
-                  roughness={0.28}
-                  metalness={0.04}
-                />
-              </mesh>
-            ) : null}
-
-            {player ? (
-              <DepthAwareAvatar
-                avatarOffset={toTuple(avatarOffset)}
-                node={node}
-                player={player}
-                highlighted={isActive}
-                htmlPortalRef={htmlPortalRef}
-              />
-            ) : null}
-          </group>
-        );
-      })}
-    </>
+}: Pick<HeroSoccerBallProps, 'players'> & { htmlPortalRef: RefObject<HTMLElement> }) {
+  const group = useRef<THREE.Group>(null);
+  const avatars = useMemo(
+    () =>
+      NETWORK_DATA.displayNodes.slice(0, players.length).map((node, index) => {
+        const position = new THREE.Vector3(...node.position);
+        position.setLength(position.length() + AVATAR_OFFSET);
+        return {
+          node,
+          player: players[index],
+          position,
+          projected: new THREE.Vector3(),
+          visibility: 0,
+          html: createRef<HTMLDivElement>(),
+        };
+      }),
+    [players]
   );
-}
+  const depthOrder = useMemo(() => [...avatars], [avatars]);
+  const view = useMemo(() => new THREE.Matrix4(), []);
+  const viewProjection = useMemo(() => new THREE.Matrix4(), []);
 
-function DepthAwareAvatar({
-  avatarOffset,
-  node,
-  player,
-  highlighted,
-  htmlPortalRef,
-}: {
-  avatarOffset: [number, number, number];
-  node: NodeSpec;
-  player: HeroVerifiedPlayer;
-  highlighted: boolean;
-  htmlPortalRef: RefObject<HTMLElement>;
-}) {
-  const anchorRef = useRef<THREE.Group | null>(null);
-  const htmlRef = useRef<HTMLDivElement | null>(null);
-  const worldPositionRef = useRef(new THREE.Vector3());
-  const cameraVectorRef = useRef(new THREE.Vector3());
+  useFrame(({ camera, size }) => {
+    if (!group.current) return;
+    group.current.updateWorldMatrix(true, false);
+    view.fromArray(camera.matrixWorldInverse.elements);
+    viewProjection.fromArray(camera.projectionMatrix.elements).multiply(view);
 
-  useFrame(({ camera }) => {
-    const anchor = anchorRef.current;
-    const html = htmlRef.current;
-    if (!anchor || !html) return;
+    for (const avatar of depthOrder) {
+      const world = avatar.projected.copy(avatar.position).applyMatrix4(group.current.matrixWorld);
+      // The camera looks down the Z axis at the center of the sphere.
+      avatar.visibility = THREE.MathUtils.smoothstep(world.z / world.length(), -0.18, 0.28);
+      world.applyMatrix4(viewProjection);
+    }
 
-    const worldPosition = anchor.getWorldPosition(worldPositionRef.current);
-    const cameraVector = cameraVectorRef.current.copy(camera.position).normalize();
-    const frontness = worldPosition.normalize().dot(cameraVector);
-    const visibility = THREE.MathUtils.smoothstep(frontness, -0.18, 0.28);
-    const opacity = THREE.MathUtils.lerp(0.035, 1, visibility);
+    // Fade the rear badge when two projected positions cross during rotation.
+    depthOrder.sort((a, b) => a.projected.z - b.projected.z);
+    const diameter = THREE.MathUtils.clamp(size.width * 0.065, 21, 30);
+    const spacing = (2 * diameter) / size.width;
+    for (let index = 0; index < depthOrder.length; index++) {
+      const avatar = depthOrder[index];
+      const html = avatar.html.current;
+      if (!html) continue;
 
-    html.style.opacity = opacity.toFixed(3);
+      for (let i = 0; i < index && avatar.visibility > 0; i++) {
+        const front = depthOrder[i];
+        if (front.visibility < 0.5) continue;
+        const dx = avatar.projected.x - front.projected.x;
+        const dy = avatar.projected.y - front.projected.y;
+        const distanceSq = (dx * dx + dy * dy) / (spacing * spacing);
+        avatar.visibility *= THREE.MathUtils.smoothstep(distanceSq, 0.45, 1);
+      }
+
+      html.style.opacity = avatar.visibility.toFixed(3);
+      html.style.visibility = avatar.visibility < 0.05 ? 'hidden' : 'visible';
+      html.style.pointerEvents = avatar.visibility < 0.45 ? 'none' : 'auto';
+    }
   });
 
   return (
-    <group ref={anchorRef} position={avatarOffset}>
-      <Html
-        ref={htmlRef}
-        center
-        portal={htmlPortalRef}
-        zIndexRange={[100, 0]}
-        style={{ pointerEvents: 'auto', willChange: 'opacity' }}
-      >
-        <AvatarBadge node={node} player={player} highlighted={highlighted} />
-      </Html>
-    </group>
-  );
-}
-
-function AvatarBadge({
-  node,
-  player,
-  highlighted,
-}: {
-  node: NodeSpec;
-  player: HeroVerifiedPlayer;
-  highlighted: boolean;
-}) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const isOuter = node.kind === 'outer';
-  const size = isOuter ? 30 : 26;
-  const ringColor = MULBERRY_COLOR;
-  const glowColor = highlighted ? 'rgba(84,8,111,0.22)' : 'rgba(84,8,111,0.14)';
-
-  const avatar = (
-    <div
-      className="flex items-center justify-center overflow-hidden rounded-full transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110"
-      style={{
-        width: size,
-        height: size,
-        border: '1px solid rgba(84,8,111,0.42)',
-        background:
-          player.avatarUrl && !imageFailed
-            ? 'rgba(255,255,255,0.94)'
-            : 'radial-gradient(circle at 30% 30%, rgba(255,247,242,0.98), rgba(249,189,175,0.92) 52%, rgba(116,77,124,0.88) 100%)',
-        boxShadow: `0 0 0 1px ${ringColor}, 0 6px 16px -8px ${glowColor}`,
-        backdropFilter: 'blur(8px)',
-      }}
-    >
-      {player.avatarUrl && !imageFailed ? (
-        <img
-          src={player.avatarUrl}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <span
-          className="font-eastman-bold text-[8px] tracking-[0.08em]"
-          style={{ color: highlighted ? '#FFF7F2' : isOuter ? MULBERRY_COLOR : '#FFF7F2' }}
+    <group ref={group}>
+      {avatars.map(({ node, player, position, html }) => (
+        <Html
+          key={node.id}
+          position={toTuple(position)}
+          ref={html}
+          center
+          portal={htmlPortalRef}
+          zIndexRange={[100, 0]}
+          wrapperClass="pointer-events-none hover:!z-[101] focus-within:!z-[101]"
+          style={{ visibility: 'hidden' }}
         >
-          {player.initials}
-        </span>
-      )}
-    </div>
-  );
-
-  if (!player.profileHandle) {
-    return (
-      <span
-        className="group cursor-ball relative block rounded-full"
-        role="img"
-        aria-label={player.name}
-      >
-        {avatar}
-        <HeroPlayerHoverCard player={player} />
-      </span>
-    );
-  }
-
-  return (
-    <Link
-      href={buildPublicPlayerPath(player.profileHandle)}
-      aria-label={`Ver perfil de @${player.profileHandle}`}
-      className="group cursor-ball-action relative block rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-    >
-      {avatar}
-      <HeroPlayerHoverCard player={player} />
-    </Link>
+          <HeroPlayerAvatar player={player} inner={node.kind === 'inner'} />
+        </Html>
+      ))}
+      {NETWORK_DATA.displayNodes.slice(players.length).map((node, index) => {
+        const outer = node.kind === 'outer';
+        const active = !players.length && index < 12;
+        return (
+          <mesh key={node.id} position={node.position}>
+            <sphereGeometry args={active ? [node.size * 1.12, 10, 10] : [node.size, 8, 8]} />
+            <meshStandardMaterial
+              color={outer ? CORE_COLOR : active ? PRIMARY_COLOR : RIM_COLOR}
+              emissive={active ? PRIMARY_COLOR : outer ? RIM_COLOR : PLUM_COLOR}
+              emissiveIntensity={active ? 0.9 : outer ? 0.48 : 0.34}
+              roughness={0.28}
+              metalness={0.04}
+            />
+          </mesh>
+        );
+      })}
+    </group>
   );
 }
 
@@ -536,31 +418,6 @@ function SoccerBallNetwork({
     velocityY: 0,
     idleTime: AUTO_ROTATION_DELAY + AUTO_ROTATION_RAMP,
   });
-  const [displaySeed] = useState(() => Math.floor(Math.random() * 0xffffffff));
-  const displayPlayers = useMemo(
-    () => selectPlayersForDisplay(players, displaySeed),
-    [players, displaySeed]
-  );
-  const assignedPlayerByNodeId = useMemo(() => {
-    const assignments = new Map<string, HeroVerifiedPlayer>();
-    if (!displayPlayers.length) return assignments;
-
-    const limit = Math.min(displayPlayers.length, NETWORK_DATA.displayNodes.length);
-
-    for (let index = 0; index < limit; index += 1) {
-      assignments.set(NETWORK_DATA.displayNodes[index].id, displayPlayers[index]);
-    }
-
-    return assignments;
-  }, [displayPlayers]);
-  const activeNodeIds = useMemo(() => {
-    if (assignedPlayerByNodeId.size > 0) {
-      return new Set(Array.from(assignedPlayerByNodeId.keys()));
-    }
-
-    return new Set(NETWORK_DATA.displayNodes.slice(0, 12).map((node) => node.id));
-  }, [assignedPlayerByNodeId]);
-
   const handlePointerDown = useCallback((event: ThreeEvent<PointerEvent>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
 
@@ -739,18 +596,7 @@ function SoccerBallNetwork({
           opacity={0.1}
         />
 
-        <NetworkNodes
-          nodes={NETWORK_DATA.outerNodes}
-          activeNodeIds={activeNodeIds}
-          assignedPlayerByNodeId={assignedPlayerByNodeId}
-          htmlPortalRef={htmlPortalRef}
-        />
-        <NetworkNodes
-          nodes={NETWORK_DATA.innerNodes}
-          activeNodeIds={activeNodeIds}
-          assignedPlayerByNodeId={assignedPlayerByNodeId}
-          htmlPortalRef={htmlPortalRef}
-        />
+        <NetworkNodes players={players} htmlPortalRef={htmlPortalRef} />
       </group>
     </group>
   );
@@ -765,7 +611,7 @@ export default function HeroSoccerBall({ players, onReady }: HeroSoccerBallProps
 
       <div
         ref={htmlPortalRef}
-        className="relative z-[1] aspect-square w-full max-w-[23rem] overflow-visible sm:max-w-[27rem] lg:max-w-[30rem]"
+        className="relative z-[1] aspect-square w-full max-w-[23rem] overflow-visible [container-type:inline-size] sm:max-w-[27rem] lg:max-w-[30rem]"
       >
         <Canvas
           dpr={[1, 1.35]}

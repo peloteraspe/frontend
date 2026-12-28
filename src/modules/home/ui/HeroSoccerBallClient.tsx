@@ -1,11 +1,9 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import type { HeroVerifiedPlayer } from '@modules/home/model/heroVerifiedPlayer';
-import HeroPlayerHoverCard from '@modules/home/ui/HeroPlayerHoverCard';
-import { buildPublicPlayerPath } from '@shared/lib/publicProfilePaths';
+import HeroPlayerAvatar from '@modules/home/ui/HeroPlayerAvatar';
 
 type HeroSoccerBallClientProps = {
   players: HeroVerifiedPlayer[];
@@ -78,34 +76,6 @@ const FALLBACK_INNER_LINES = [
   [200, 140, 176, 218],
   [176, 218, 245, 267],
   [245, 267, 322, 240],
-];
-
-const FALLBACK_NODES = [
-  [122, 178],
-  [173, 118],
-  [244, 92],
-  [316, 114],
-  [372, 170],
-  [391, 247],
-  [366, 320],
-  [305, 373],
-  [233, 389],
-  [165, 365],
-  [118, 307],
-  [102, 234],
-  [184, 212],
-  [249, 172],
-  [312, 220],
-  [296, 291],
-  [212, 314],
-  [186, 251],
-  [168, 206],
-  [220, 158],
-  [284, 176],
-  [316, 232],
-  [290, 292],
-  [232, 322],
-  [176, 286],
 ];
 
 const FALLBACK_AVATAR_POSITIONS = [
@@ -253,12 +223,7 @@ export default function HeroSoccerBallClient({ players }: HeroSoccerBallClientPr
 }
 
 function HeroSoccerBallFallback({ players, showPlayers }: HeroSoccerBallFallbackProps) {
-  const displayedPlayers = showPlayers
-    ? [
-        ...players.filter((player) => player.profileHandle),
-        ...players.filter((player) => !player.profileHandle),
-      ].slice(0, FALLBACK_AVATAR_POSITIONS.length)
-    : [];
+  const displayedPlayers = showPlayers ? players.slice(0, FALLBACK_AVATAR_POSITIONS.length) : [];
 
   return (
     <div className="relative flex min-h-[330px] w-full items-center justify-center sm:min-h-[400px] lg:min-h-[480px]">
@@ -268,7 +233,7 @@ function HeroSoccerBallFallback({ players, showPlayers }: HeroSoccerBallFallback
         }`}
       />
 
-      <div className="relative aspect-square w-full max-w-[23rem] sm:max-w-[27rem] lg:max-w-[30rem]">
+      <div className="relative aspect-square w-full max-w-[23rem] [container-type:inline-size] sm:max-w-[27rem] lg:max-w-[30rem]">
         <svg
           viewBox="0 0 480 480"
           className="h-full w-full"
@@ -314,7 +279,6 @@ function HeroSoccerBallFallback({ players, showPlayers }: HeroSoccerBallFallback
               />
             ))}
           </g>
-
           <g opacity={showPlayers ? 0.2 : 0}>
             {FALLBACK_INNER_LINES.filter((_, index) => index % 2 === 0).map(([x1, y1, x2, y2]) => (
               <line
@@ -329,21 +293,6 @@ function HeroSoccerBallFallback({ players, showPlayers }: HeroSoccerBallFallback
               />
             ))}
           </g>
-
-          {showPlayers ? (
-            <g>
-              {FALLBACK_NODES.filter((_, index) => index % 2 === 0).map(([cx, cy], index) => (
-                <circle
-                  key={`node-${cx}-${cy}`}
-                  cx={cx}
-                  cy={cy}
-                  r={index % 5 === 0 ? 2.5 : 2}
-                  fill={index % 4 === 0 ? '#F0815B' : '#FFF7F2'}
-                  opacity="0.78"
-                />
-              ))}
-            </g>
-          ) : null}
         </svg>
 
         {displayedPlayers.length > 0 ? (
@@ -357,11 +306,11 @@ function HeroSoccerBallFallback({ players, showPlayers }: HeroSoccerBallFallback
 
               return (
                 <div
-                  key={player.id}
-                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  key={player.profileHandle}
+                  className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
                   style={{ left: `${left}%`, top: `${top}%` }}
                 >
-                  <FallbackPlayerAvatar player={player} />
+                  <HeroPlayerAvatar player={player} />
                 </div>
               );
             })}
@@ -369,52 +318,5 @@ function HeroSoccerBallFallback({ players, showPlayers }: HeroSoccerBallFallback
         ) : null}
       </div>
     </div>
-  );
-}
-
-function FallbackPlayerAvatar({ player }: { player: HeroVerifiedPlayer }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const avatar = (
-    <span
-      className="flex items-center justify-center overflow-hidden rounded-full border border-mulberry/40 bg-[#F9BDAF] font-eastman-bold text-[9px] tracking-[0.06em] text-mulberry shadow-[0_0_0_2px_#54086F,0_0_16px_rgba(84,8,111,0.24)] transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110"
-      style={{ width: 30, height: 30 }}
-    >
-      {player.avatarUrl && !imageFailed ? (
-        <img
-          src={player.avatarUrl}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        player.initials
-      )}
-    </span>
-  );
-
-  if (!player.profileHandle) {
-    return (
-      <span
-        className="group cursor-ball pointer-events-auto relative block rounded-full"
-        role="img"
-        aria-label={player.name}
-      >
-        {avatar}
-        <HeroPlayerHoverCard player={player} />
-      </span>
-    );
-  }
-
-  return (
-    <Link
-      href={buildPublicPlayerPath(player.profileHandle)}
-      aria-label={`Ver perfil de @${player.profileHandle}`}
-      className="group cursor-ball-action pointer-events-auto relative block rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-    >
-      {avatar}
-      <HeroPlayerHoverCard player={player} />
-    </Link>
   );
 }
