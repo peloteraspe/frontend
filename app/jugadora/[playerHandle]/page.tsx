@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { getCurrentUserId } from '@core/auth/supabase-user';
 import { getPublicPlayerProfileByUsername } from '@modules/users/api/services/publicPlayer.service';
 import PlayerPublicProfilePage from '@modules/users/ui/public/PlayerPublicProfilePage';
-import { buildPublicPlayerPath, normalizePublicHandle } from '@shared/lib/publicProfilePaths';
+import { buildPublicPlayerPath } from '@shared/lib/publicProfilePaths';
 
 type Props = {
   params: Promise<{ playerHandle: string }>;
@@ -14,7 +14,7 @@ const getPlayerProfile = cache(getPublicPlayerProfileByUsername);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { playerHandle } = await params;
-  const profile = await getPlayerProfile(normalizePublicHandle(playerHandle)).catch(() => null);
+  const profile = await getPlayerProfile(playerHandle).catch(() => null);
 
   if (!profile) {
     return {
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PlayerProfileRoute({ params }: Props) {
   const { playerHandle } = await params;
   const [player, viewerId] = await Promise.all([
-    getPlayerProfile(normalizePublicHandle(playerHandle)),
+    getPlayerProfile(playerHandle),
     getCurrentUserId().catch(() => null),
   ]);
 

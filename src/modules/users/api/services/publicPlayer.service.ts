@@ -2,7 +2,7 @@ import 'server-only';
 
 import { getAdminSupabase } from '@core/api/supabase.admin';
 import type { PublicPlayerProfile, PublicPlayerTeam } from '@modules/users/model/types';
-import { normalizePublicHandle } from '@shared/lib/publicProfilePaths';
+import { normalizePlayerHandle } from '@shared/lib/publicProfilePaths';
 
 type ProfileRow = {
   id: number;
@@ -40,10 +40,6 @@ type TeamMembershipRelationRow = {
       }>
     | null;
 };
-
-function escapeLikePattern(value: string) {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
-}
 
 function resolveAvatarUrl(metadata: Record<string, unknown> | null | undefined) {
   const candidates = [
@@ -87,14 +83,14 @@ function normalizeTeamMembership(row: TeamMembershipRelationRow): PublicPlayerTe
 export async function getPublicPlayerProfileByUsername(
   username: string
 ): Promise<(PublicPlayerProfile & { ownerUserId: string | null }) | null> {
-  const normalizedUsername = normalizePublicHandle(username);
-  if (!normalizedUsername) return null;
+  const handle = normalizePlayerHandle(username);
+  if (!handle) return null;
 
   const supabase = getAdminSupabase();
   const { data: profile, error: profileError } = await supabase
     .from('profile')
     .select('id, created_at, user, username, level_id')
-    .ilike('username', escapeLikePattern(normalizedUsername))
+    .eq('public_handle', handle)
     .or('is_profile_complete.eq.true,onboarding_step.gte.2')
     .maybeSingle();
 
@@ -102,7 +98,6 @@ export async function getPublicPlayerProfileByUsername(
   if (!profile) return null;
 
   const playerProfile = profile as ProfileRow;
-  if (playerProfile.username.trim().toLowerCase() !== normalizedUsername) return null;
 
   const [levelResult, positionsResult, membershipsResult, authResult] = await Promise.all([
     playerProfile.level_id

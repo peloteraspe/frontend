@@ -18,9 +18,21 @@ export function buildPublicTeamPath(slug: string) {
   return `/equipo/@${encodeURIComponent(normalizedSlug)}`;
 }
 
+// Mirrors profile.public_handle. Keep punctuation and accents in existing usernames.
+export function normalizePlayerHandle(username: string) {
+  return normalizePublicHandle(username).replace(/\s+/g, '-');
+}
+
 export function buildPublicPlayerPath(username: string) {
-  const normalizedUsername = normalizePublicHandle(username);
+  const normalizedUsername = normalizePlayerHandle(username);
   return `/jugadora/@${encodeURIComponent(normalizedUsername)}`;
+}
+
+export function legacyPlayerRedirect(pathname: string) {
+  const match = /^\/jugadora\/([^/]+)$/.exec(pathname);
+  if (!match) return null;
+  const username = safeDecode(match[1]);
+  return /\s/.test(username) ? buildPublicPlayerPath(match[1]) : null;
 }
 
 export function getPublishedPlayerPath(profile: {
