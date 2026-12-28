@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { legacyPlayerRedirect } from '@shared/lib/publicProfilePaths';
 
 function isComingSoonEnabled() {
   if (process.env.NODE_ENV !== 'production') return false;
@@ -58,6 +59,13 @@ function isProfileComplete(profile: {
 }
 
 export async function proxy(request: NextRequest) {
+  const playerPath = legacyPlayerRedirect(request.nextUrl.pathname);
+  if (playerPath) {
+    const url = request.nextUrl.clone();
+    url.pathname = playerPath;
+    return NextResponse.redirect(url, 308);
+  }
+
   if (!isComingSoonEnabled()) {
     const { pathname } = request.nextUrl;
     if (isPublicPath(pathname)) {

@@ -6,6 +6,7 @@ import { getAdminSupabase } from '@core/api/supabase.admin';
 import { log } from '@core/lib/logger';
 import { createHash } from 'node:crypto';
 import { validateInternationalPhone } from '@shared/lib/phone';
+import { normalizePlayerHandle } from '@shared/lib/publicProfilePaths';
 import { validateBirthDate } from '@modules/users/lib/eventProfileRequirements';
 import {
   USERNAME_REQUIREMENTS_MESSAGE,
@@ -85,6 +86,7 @@ function isProfileUserFkError(message: string) {
 function isProfileUsernameConflictError(message: string) {
   return (
     message.includes('profile_username_key') ||
+    message.includes('profile_public_handle_key') ||
     message.includes('username already exists') ||
     message.includes('username already taken') ||
     message.includes('username is already taken') ||
@@ -312,7 +314,7 @@ export async function checkUsernameAvailabilityAction(
       const { data, error } = await adminSupabase
         .from('profile')
         .select('user')
-        .eq('username', normalizedUsername)
+        .eq('public_handle', normalizePlayerHandle(normalizedUsername))
         .limit(1);
 
       if (error) {
