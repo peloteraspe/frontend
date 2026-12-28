@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { resolveAvatarUrl } from '@shared/lib/playerAvatar';
 import { getAdminSupabase } from '@core/api/supabase.admin';
 import type { PublicPlayerProfile, PublicPlayerTeam } from '@modules/users/model/types';
 import { normalizePlayerHandle } from '@shared/lib/publicProfilePaths';
@@ -40,22 +41,6 @@ type TeamMembershipRelationRow = {
       }>
     | null;
 };
-
-function resolveAvatarUrl(metadata: Record<string, unknown> | null | undefined) {
-  const candidates = [
-    metadata?.avatar,
-    metadata?.avatar_url,
-    metadata?.picture,
-    metadata?.photoURL,
-    metadata?.profile_image_url,
-  ];
-
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-  }
-
-  return null;
-}
 
 function normalizePosition(row: PositionRelationRow) {
   const position = Array.isArray(row.position) ? row.position[0] : row.position;

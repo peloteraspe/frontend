@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { GoogleMap, InfoWindowF, MarkerClustererF, MarkerF } from '@react-google-maps/api';
 import { EventEntity } from '@modules/events/model/types';
+import EventOrganizer from '../EventOrganizer';
 import { useGoogleMapsApi } from '@core/ui/Map/useGoogleMapsApi';
 import {
   buildCircleMarkerIcon,
@@ -170,7 +171,7 @@ export default function EventsMap({
     >
       <GoogleMap
         mapContainerStyle={MAP_CONTAINER_STYLE}
-        center={toLatLngLiteral(initialCenter.lat, initialCenter.lng)}
+        center={initialCenter}
         zoom={11}
         options={MAP_OPTIONS}
         onLoad={(map) => {
@@ -178,7 +179,11 @@ export default function EventsMap({
         }}
         onClick={closeActiveCard}
       >
-        <MarkerClustererF options={CLUSTERER_OPTIONS} styles={CLUSTER_STYLES}>
+        <MarkerClustererF
+          options={CLUSTERER_OPTIONS}
+          styles={CLUSTER_STYLES}
+          onUnmount={(clusterer: google.maps.OverlayView) => clusterer.setMap(null)}
+        >
           {(clusterer) => (
             <>
               {mappableEvents.map((event) => {
@@ -225,6 +230,9 @@ export default function EventsMap({
                 <span className="rounded-full bg-[#54086F]/10 px-2 py-1 text-[11px] font-semibold text-[#54086F]">
                   S/ {Number(activeEvent.price || 0).toFixed(0)}
                 </span>
+              </div>
+              <div className="mt-1 flex text-xs">
+                <EventOrganizer creator={activeEvent.creator} fallbackName={activeEvent.createdBy} />
               </div>
               <p className="mt-1 text-[11px] font-semibold text-[#54086F]">{activeEvent.dateLabel}</p>
               <p className="mt-1 text-[11px] leading-4 text-slate-600 line-clamp-2">{activeEvent.locationText}</p>

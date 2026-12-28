@@ -88,8 +88,8 @@ export default function FeaturedEventsClient({ events, previewCount }: Props) {
         </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[1fr_420px]">
-          <div className="order-2 xl:order-1 [&>div]:gap-5">
-            <CardEventItem cardEvents={visibleEvents} variant="landing" />
+          <div className="order-2 min-w-0 xl:order-1">
+            <CardEventItem cardEvents={visibleEvents} />
           </div>
           <div className="order-1 xl:order-2">
             <LandingEventsMap events={visibleEvents} />

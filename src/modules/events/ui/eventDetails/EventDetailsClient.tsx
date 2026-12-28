@@ -27,6 +27,7 @@ import { hasEventEnded } from '@modules/events/lib/eventTiming';
 import { isVersusEventTypeName } from '@modules/events/lib/eventTypeRules';
 import { buildPublicPlayerPath, buildPublicTeamPath } from '@shared/lib/publicProfilePaths';
 import EventShareModal from './EventShareModal';
+import EventOrganizer from '../EventOrganizer';
 import { trackEvent } from '@shared/lib/analytics';
 import {
   extractEventDescriptionHtml,
@@ -773,7 +774,9 @@ export default function EventDetailsClient({ data }: Props) {
           <div className="space-y-4 lg:sticky lg:top-24">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Detalle del evento</p>
-              <p className="mt-1 text-base font-semibold text-[#54086F]">Organiza: {organizer}</p>
+              <p className="mt-2 flex text-base">
+                <EventOrganizer creator={event.creator} fallbackName={organizer} />
+              </p>
 
               <ul className="mt-4 space-y-3 text-sm text-slate-700">
                 <li className="flex items-start gap-2">

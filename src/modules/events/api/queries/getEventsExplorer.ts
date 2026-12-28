@@ -1,5 +1,6 @@
 import { getServerSupabase } from '@core/api/supabase.server';
 import { getEventCatalogs } from '@modules/events/api/queries/getEventCatalogs';
+import { getEventCreators } from './getEventCreators';
 import {
   getApprovedParticipantsCountByEventId,
   getApprovedParticipantsCountByEventIds,
@@ -50,11 +51,13 @@ export async function getEventsExplorer(): Promise<EventEntity[]> {
     viewerRegistrationStatesByEventId,
     teamRegistrationCountsByEventId,
     viewerTeamRegistrationStatesByEventId,
+    creators,
   ] = await Promise.all([
     getApprovedParticipantsCountByEventIds(eventIds),
     getViewerRegistrationStatesByEventIds(eventIds, supabase),
     getTeamRegistrationCountsByEventIds(eventIds),
     getViewerTeamRegistrationStatesByEventIds(eventIds, supabase),
+    getEventCreators(normalizedEvents.map((event) => event.createdById)),
   ]);
 
   return normalizedEvents.map((event) => {
@@ -72,6 +75,7 @@ export async function getEventsExplorer(): Promise<EventEntity[]> {
     const isTeamOnly = event.registrationMode === 'team';
     return {
       ...event,
+      creator: creators.get(event.createdById) ?? null,
       approvedCount,
       activeTeamRegistrationCount,
       approvedTeamRegistrationCount: teamRegistrationCounts.approved,
@@ -106,11 +110,13 @@ export async function getEventExplorerById(id: string): Promise<EventEntity | nu
     viewerRegistrationStatesByEventId,
     teamRegistrationCountsByEventId,
     viewerTeamRegistrationStatesByEventId,
+    creators,
   ] = await Promise.all([
     getApprovedParticipantsCountByEventId(id),
     getViewerRegistrationStatesByEventIds([id], supabase),
     getTeamRegistrationCountsByEventIds([id]),
     getViewerTeamRegistrationStatesByEventIds([id], supabase),
+    getEventCreators([event.createdById]),
   ]);
   const teamRegistrationCounts = teamRegistrationCountsByEventId.get(String(id)) ?? {
     active: 0,
@@ -126,6 +132,7 @@ export async function getEventExplorerById(id: string): Promise<EventEntity | nu
 
   return {
     ...event,
+    creator: creators.get(event.createdById) ?? null,
     approvedCount,
     activeTeamRegistrationCount,
     approvedTeamRegistrationCount: teamRegistrationCounts.approved,
