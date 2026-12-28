@@ -4,7 +4,8 @@ import { createProfile, updateProfileByUserId } from '@modules/users/api/profile
 import { getServerSupabase } from '@core/api/supabase.server';
 import { getAdminSupabase } from '@core/api/supabase.admin';
 import { log } from '@core/lib/logger';
-import { normalizePhoneMetadata, validateInternationalPhone } from '@shared/lib/phone';
+import { createHash } from 'node:crypto';
+import { validateInternationalPhone } from '@shared/lib/phone';
 import { validateBirthDate } from '@modules/users/lib/eventProfileRequirements';
 import {
   USERNAME_REQUIREMENTS_MESSAGE,
@@ -27,6 +28,7 @@ export type UpdateProfilePayload = {
 export type CompleteOnboardingProfilePayload = CreateProfilePayload & {
   phone: string;
   birth_date: string;
+  signupVerifier?: string;
 };
 
 export type CompleteOnboardingProfileResult =
@@ -92,8 +94,7 @@ function isProfileUsernameConflictError(message: string) {
     (message.includes('username') && message.includes('already registered')) ||
     (message.includes('username') && message.includes('duplicat')) ||
     (message.includes('username') && message.includes('unique')) ||
-    message.includes('duplicate key value violates unique constraint') ||
-    (message.includes('unique') && message.includes('username'))
+    message.includes('profile_username_idx')
   );
 }
 
@@ -125,315 +126,66 @@ function isTransientProfileBackendError(message: string) {
   );
 }
 
-function isProfileBackendUnavailableError(message: string) {
-  return (
-    isTransientProfileBackendError(message) ||
-    message.includes('backend_url is not defined') ||
-    message.includes('failed to parse url') ||
-    message.includes('invalid url')
-  );
+// A signup awaiting email confirmation has no session. In that case, bind
+// the request to the browser that began this signup, never to a user ID alone.
+async function ownsSignup(userId: string, verifier?: string) {
+  if (typeof userId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(userId)) return false;
+  const client = await getServerSupabase();
+  const { data: { user } } = await client.auth.getUser();
+  if (user) return user.id === userId;
+  if (typeof verifier !== 'string' || verifier.length !== 36) return false;
+
+  const { data, error } = await getAdminSupabase().auth.admin.getUserById(userId);
+  if (error || !data.user || data.user.email_confirmed_at) return false;
+  const challenge = createHash('sha256').update(verifier).digest('hex');
+  return data.user.user_metadata?.signup_challenge === challenge;
 }
 
-function resolveAvatarFromMetadata(metadata: Record<string, unknown>) {
-  const candidates = [
-    metadata.avatar,
-    metadata.avatar_url,
-    metadata.picture,
-    metadata.photoURL,
-    metadata.profile_image_url,
-  ];
+async function saveSignupProfile(payload: CompleteOnboardingProfilePayload) {
+  const admin = getAdminSupabase();
+  const { user, username, level_id, player_position, birth_date, phone } = payload;
+  const { data: existing, error: lookupError } = await admin
+    .from('profile').select('id').eq('user', user).maybeSingle();
+  if (lookupError) throw lookupError;
 
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate.trim();
-    }
-  }
-
-  return null;
-}
-
-async function wait(ms: number) {
-  await new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function tryGetAdminSupabase(context: string) {
-  try {
-    return getAdminSupabase();
-  } catch (error: any) {
-    log.warn('Supabase admin client unavailable in onboarding action', 'SIGNUP', {
-      context,
-      error: String(error?.message || error || 'Unknown error'),
-    });
-    return null;
-  }
-}
-
-async function saveProfileAndPositionsDirectly(payload: CreateProfilePayload) {
-  const supabase = tryGetAdminSupabase('saveProfileAndPositionsDirectly');
-  if (!supabase) {
-    throw new Error('Supabase admin client is unavailable');
-  }
-
-  const normalizedUsername = payload.username.trim();
-  const levelId = Number(payload.level_id);
-  const positionIds = payload.player_position
-    .map((positionId) => Number(positionId))
-    .filter((positionId) => Number.isFinite(positionId));
-
-  const { data: existingRows, error: lookupError } = await supabase
-    .from('profile')
-    .select('id')
-    .eq('user', payload.user)
-    .order('id', { ascending: true })
-    .limit(1);
-
-  if (lookupError) {
-    throw new Error(lookupError.message);
-  }
-
-  let profileId: number;
-
-  if ((existingRows?.length ?? 0) > 0) {
-    profileId = Number(existingRows?.[0]?.id);
-    const { error: updateError } = await supabase
-      .from('profile')
-      .update({
-        username: normalizedUsername,
-        level_id: levelId,
-        onboarding_step: 2,
-        is_profile_complete: true,
-      })
-      .eq('id', profileId);
-
-    if (updateError) {
-      throw new Error(updateError.message);
-    }
+  // A draft must not look complete to either the legacy username/level
+  // check or the onboarding flags while the other writes are in progress.
+  let profileId = existing?.id;
+  if (!profileId) {
+    const { data, error } = await admin.from('profile').insert({
+      user, username, onboarding_step: 1, is_profile_complete: false,
+    }).select('id').single();
+    if (error) throw error;
+    profileId = data.id;
   } else {
-    const { data: insertedProfile, error: insertError } = await supabase
-      .from('profile')
-      .insert({
-        user: payload.user,
-        username: normalizedUsername,
-        level_id: levelId,
-        onboarding_step: 2,
-        is_profile_complete: true,
-      })
-      .select('id')
-      .single();
-
-    if (insertError) {
-      throw new Error(insertError.message);
-    }
-
-    profileId = Number(insertedProfile?.id);
+    const { error } = await admin.from('profile')
+      .update({ username }).eq('id', profileId).eq('user', user);
+    if (error) throw error;
   }
 
-  if (!Number.isFinite(profileId) || profileId <= 0) {
-    throw new Error('No se pudo resolver el perfil para completar onboarding.');
-  }
-
-  const { error: deletePositionsError } = await supabase
-    .from('profile_position')
-    .delete()
-    .eq('profile_id', profileId);
-
-  if (deletePositionsError) {
-    throw new Error(deletePositionsError.message);
-  }
-
-  if (positionIds.length > 0) {
-    const { error: insertPositionsError } = await supabase.from('profile_position').insert(
-      positionIds.map((positionId) => ({
-        profile_id: profileId,
-        position_id: positionId,
-      }))
-    );
-
-    if (insertPositionsError) {
-      throw new Error(insertPositionsError.message);
-    }
-  }
-}
-
-async function saveProfileAndPositionsWithRetry(payload: CreateProfilePayload, attempts = 3) {
-  let lastError: unknown = null;
-
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    try {
-      await saveProfileAndPositionsDirectly(payload);
-      return;
-    } catch (error: any) {
-      lastError = error;
-      const message = normalizeErrorMessage(error);
-      const canRetry = isProfileUserFkError(message) || isTransientProfileBackendError(message);
-      if (!canRetry || attempt >= attempts) {
-        throw error;
-      }
-
-      const delayMs = 200 * attempt;
-      log.warn('Retrying direct profile persistence for onboarding', 'SIGNUP', {
-        userId: payload.user,
-        attempt,
-        delayMs,
-        reason: message,
-      });
-      await wait(delayMs);
-    }
-  }
-
-  throw lastError || new Error('No se pudo guardar el perfil.');
-}
-
-async function saveOnboardingProfileState(
-  userId: string,
-  values: {
-    username: string;
-    level_id: number | null;
-    onboarding_step: number;
-    is_profile_complete: boolean;
-  }
-) {
-  const payload = {
-    user: userId,
-    username: values.username.trim(),
-    level_id: values.level_id,
-    onboarding_step: values.onboarding_step,
-    is_profile_complete: values.is_profile_complete,
-  };
-
-  const upsertProfileState = async (supabase: Awaited<ReturnType<typeof getServerSupabase>>) => {
-    const { data: existingRows, error: lookupError } = await supabase
-      .from('profile')
-      .select('user')
-      .eq('user', userId)
-      .limit(1);
-
-    if (lookupError) {
-      throw new Error(lookupError.message);
-    }
-
-    if ((existingRows?.length ?? 0) > 0) {
-      const ownProfileChanges = {
-        username: payload.username,
-        level_id: payload.level_id,
-        onboarding_step: payload.onboarding_step,
-        is_profile_complete: payload.is_profile_complete,
-      };
-      const { error } = await supabase.from('profile').update(ownProfileChanges).eq('user', userId);
-      if (error) throw new Error(error.message);
-      return;
-    }
-
-    const { error } = await supabase.from('profile').insert(payload);
-    if (error) {
-      throw new Error(error.message);
-    }
-  };
-
-  let persisted = false;
-
-  try {
-    const sessionSupabase = await getServerSupabase();
-    await upsertProfileState(sessionSupabase);
-    persisted = true;
-  } catch (error: any) {
-    log.warn('Saving onboarding profile state with session client failed; using admin fallback', 'SIGNUP', {
-      userId,
-      error: String(error?.message || error || 'Unknown error'),
+  const { error: positionsError } = await admin.from('profile_position')
+    .upsert(player_position.map(position_id => ({ profile_id: profileId, position_id })), {
+      onConflict: 'profile_id,position_id', ignoreDuplicates: true,
     });
+  if (positionsError) throw positionsError;
 
-    const adminSupabase = tryGetAdminSupabase('saveOnboardingProfileState');
-    if (adminSupabase) {
-      try {
-        await upsertProfileState(adminSupabase as any);
-        persisted = true;
-      } catch (adminError: any) {
-        log.warn('Saving onboarding profile state with admin client failed', 'SIGNUP', {
-          userId,
-          error: String(adminError?.message || adminError || 'Unknown error'),
-        });
-      }
-    }
-  }
+  const { error: staleError } = await admin.from('profile_position')
+    .delete().eq('profile_id', profileId).not('position_id', 'in', '(' + player_position.join(',') + ')');
+  if (staleError) throw staleError;
 
-  if (!persisted) {
-    // Do not block signup completion for metadata-only persistence failures.
-    log.warn('Skipping onboarding profile state verification because persistence failed', 'SIGNUP', {
-      userId,
-    });
-    return;
-  }
-
-  try {
-    const sessionSupabase = await getServerSupabase();
-    const { data: persistedRow, error: verifyError } = await sessionSupabase
-      .from('profile')
-      .select('user')
-      .eq('user', userId)
-      .maybeSingle();
-
-    if (verifyError || !persistedRow) {
-      log.warn('Could not verify onboarding profile state after persistence', 'SIGNUP', {
-        userId,
-        error: String(verifyError?.message || 'Missing persisted row'),
-      });
-    }
-  } catch (error: any) {
-    log.warn('Onboarding profile state verification failed', 'SIGNUP', {
-      userId,
-      error: String(error?.message || error || 'Unknown error'),
-    });
-  }
-}
-
-async function syncAuthUserMetadata(
-  userId: string,
-  details: { username: string; phone: string; birthDate: string }
-) {
-  const adminSupabase = tryGetAdminSupabase('syncAuthUserMetadata');
-  if (!adminSupabase) {
-    return;
-  }
-
-  const normalizedUsername = details.username.trim();
-
-  const { data: authUserData, error: getUserError } = await adminSupabase.auth.admin.getUserById(
-    userId
-  );
-
-  if (getUserError) {
-    log.warn('Could not read auth user for metadata sync', 'SIGNUP', {
-      userId,
-      error: getUserError.message,
-    });
-    return;
-  }
-
-  const currentMetadata = normalizePhoneMetadata(authUserData?.user?.user_metadata);
-  const avatarUrl = resolveAvatarFromMetadata(currentMetadata);
-  const nextMetadata: Record<string, unknown> = {
-    ...currentMetadata,
-    username: normalizedUsername,
-    phone: details.phone,
-    birth_date: details.birthDate,
-    gender_identity_confirmed: true,
-  };
-
-  if (avatarUrl) {
-    nextMetadata.avatar = avatarUrl;
-    nextMetadata.avatar_url = avatarUrl;
-  }
-
-  const { error: updateError } = await adminSupabase.auth.admin.updateUserById(userId, {
-    user_metadata: nextMetadata,
+  const { data, error: metadataError } = await admin.auth.admin.updateUserById(user, {
+    user_metadata: { username, phone, birth_date, gender_identity_confirmed: true },
   });
-
-  if (updateError) {
-    log.warn('Could not sync username into auth metadata', 'SIGNUP', {
-      userId,
-      error: updateError.message,
-    });
+  if (metadataError) throw metadataError;
+  const saved = data.user?.user_metadata;
+  if (saved?.phone !== phone || saved?.birth_date !== birth_date || saved?.username !== username) {
+    throw new Error('Signup metadata not persisted');
   }
+
+  const { error: completionError } = await admin.from('profile')
+    .update({ level_id, onboarding_step: 2, is_profile_complete: true })
+    .eq('id', profileId).eq('user', user).select('id').single();
+  if (completionError) throw completionError;
 }
 
 export async function completeOnboardingProfileAction(
@@ -467,84 +219,25 @@ export async function completeOnboardingProfileAction(
       };
     }
 
-    const normalizedUsername = usernameValidation.value;
-    const createProfilePayload: CreateProfilePayload = {
+    const positionIds = Array.from(new Set(payload.player_position.map(Number)));
+    const levelId = Number(payload.level_id);
+    if (!Number.isSafeInteger(levelId) || levelId < 1 || !positionIds.length ||
+        positionIds.some(id => !Number.isSafeInteger(id) || id < 1)) {
+      return { ok: false, code: 'UNKNOWN', message: 'Revisa tu nivel y posiciones.' };
+    }
+    if (!(await ownsSignup(payload.user, payload.signupVerifier))) {
+      return { ok: false, code: 'USER_NOT_READY', message: 'Confirma tu correo e inicia sesión para continuar.' };
+    }
+
+    await saveSignupProfile({
       user: payload.user,
-      username: normalizedUsername,
-      level_id: payload.level_id,
-      player_position: payload.player_position,
-    };
-    const profilePayload: UpdateProfilePayload = {
-      username: normalizedUsername,
-      level_id: payload.level_id as number,
-      player_position: payload.player_position,
-    };
-
-    let usedDirectSupabaseFallback = false;
-
-    try {
-      await updateProfileByUserId(payload.user, profilePayload);
-    } catch (error: any) {
-      const message = normalizeErrorMessage(error);
-      if (isProfileUsernameConflictError(message)) {
-        throw error;
-      }
-
-      log.warn('Backend update profile failed in onboarding; trying create/fallback', 'SIGNUP', {
-        userId: payload.user,
-        reason: message,
-      });
-
-      try {
-        await createProfile(createProfilePayload);
-      } catch (createError: any) {
-        const createMessage = normalizeErrorMessage(createError);
-        if (isProfileUsernameConflictError(createMessage)) {
-          throw createError;
-        }
-
-        const shouldUseDirectFallback =
-          !isProfileUsernameValidationError(createMessage) &&
-          (isProfileUserFkError(createMessage) ||
-            isUserMissingError(createMessage) ||
-            isProfileBackendUnavailableError(createMessage) ||
-            isProfileBackendUnavailableError(message) ||
-            createMessage.includes('http ') ||
-            message.includes('http '));
-
-        if (!shouldUseDirectFallback) {
-          throw createError;
-        }
-
-        log.warn(
-          'Backend profile endpoints could not persist onboarding profile; using direct Supabase fallback',
-          'SIGNUP',
-          {
-            userId: payload.user,
-            updateReason: message,
-            createReason: createMessage,
-          }
-        );
-
-        await saveProfileAndPositionsWithRetry(createProfilePayload, 4);
-        usedDirectSupabaseFallback = true;
-      }
-    }
-
-    if (!usedDirectSupabaseFallback) {
-      await saveOnboardingProfileState(payload.user, {
-        username: payload.username,
-        level_id: payload.level_id,
-        onboarding_step: 2,
-        is_profile_complete: true,
-      });
-    }
-
-    await syncAuthUserMetadata(payload.user, {
-      username: normalizedUsername,
+      username: usernameValidation.value,
       phone: phoneValidation.e164,
-      birthDate: birthDateValidation.value,
+      birth_date: birthDateValidation.value,
+      level_id: levelId,
+      player_position: positionIds,
     });
+
     return { ok: true };
   } catch (error: any) {
     const message = normalizeErrorMessage(error);
