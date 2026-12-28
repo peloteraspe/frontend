@@ -142,7 +142,7 @@ for (const provider of ['email', 'google']) {
       await expect(page).toHaveURL(/\/signUp\?step=2/);
       expect(exchanged).toBe(true);
       expect(new URL(page.url()).searchParams.get('next')).toBe(next || null);
-      await expect(page.getByPlaceholder('Ej: Pelotera123')).toBeVisible();
+      await expect(page.getByRole('textbox', { name: /Nombre de usuaria/ })).toBeVisible();
     });
   }
 }

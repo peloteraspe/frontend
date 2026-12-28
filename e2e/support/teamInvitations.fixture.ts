@@ -29,7 +29,7 @@ export type TeamInvitationScenario = {
   player: ScenarioUser;
   outsider: ScenarioUser;
   team: ScenarioTeam;
-  signupLink: (email: string) => Promise<{ user: User; tokenHash: string }>;
+  signupLink: (email: string, signupChallenge?: string) => Promise<{ user: User; tokenHash: string }>;
   seedInvitation: (user?: ScenarioUser) => Promise<InvitationRecord>;
   invitationFor: (user: ScenarioUser) => Promise<{ id: number; status: string } | null>;
   membershipCount: (user: ScenarioUser) => Promise<number>;
@@ -216,10 +216,11 @@ async function createScenario(): Promise<TeamInvitationScenario> {
       player,
       outsider,
       team,
-      async signupLink(email) {
+      async signupLink(email, signupChallenge) {
         // Exercise real Supabase confirmation without delivering mail to a test address.
         const { data, error } = await admin.auth.admin.generateLink({
-          type: 'signup', email, password, options: { data: { gender_identity_confirmed: true } },
+          type: 'signup', email, password,
+          options: { data: { gender_identity_confirmed: true, signup_challenge: signupChallenge } },
         });
         if (error) throw error;
         createdUsers.push(data.user);

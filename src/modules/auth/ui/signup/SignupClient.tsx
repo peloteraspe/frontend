@@ -22,7 +22,6 @@ import { authCallbackUrl, sanitizeNextPath, withAuthReturnPath } from '@modules/
 import { getSignupErrorMessage } from '@modules/auth/lib/signup-errors';
 import { fetchLevelsOptions, fetchPositionsOptions } from '@modules/users/api/lookups.client';
 import {
-  normalizePhoneMetadata,
   resolveStoredPhone,
   validateInternationalPhone,
 } from '@shared/lib/phone';
@@ -92,6 +91,7 @@ export default function SignupClient() {
   const [requiresEmailVerification, setRequiresEmailVerification] = useState(false);
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
+  const signupVerifier = useRef<string | undefined>(undefined);
   const verificationCheckInFlight = useRef(false);
 
   const {
@@ -339,6 +339,9 @@ export default function SignupClient() {
         return;
       }
 
+      const verifier = crypto.randomUUID();
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const challenge = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
       const { data: sign, error } = await supabase.auth.signUp({
         email: normalizedEmail,
         password: data.password,
@@ -346,6 +349,7 @@ export default function SignupClient() {
           emailRedirectTo: signupRedirectTo,
           data: {
             gender_identity_confirmed: true,
+            signup_challenge: challenge,
           },
         },
       });
@@ -394,6 +398,7 @@ export default function SignupClient() {
       }
 
       if (currentUser?.id) {
+        signupVerifier.current = verifier;
         setValue('username', '');
         saveLoginOnboardingState({
           email: signupEmail,
@@ -505,6 +510,7 @@ export default function SignupClient() {
       const positionIds = selectedPositions.map(Number).filter((n) => Number.isFinite(n));
 
       const profilePayload = {
+        signupVerifier: signupVerifier.current,
         user: userId,
         username: normalizedUsername,
         level_id: Number(selectedLevel),
@@ -536,9 +542,7 @@ export default function SignupClient() {
         }
 
         if (onboardingResult.code === 'USER_NOT_READY') {
-          toast.error(
-            'No pudimos completar tu perfil ahora. Puedes terminarlo cuando inicies sesión.'
-          );
+          toast.error(onboardingResult.message);
           window.location.href = appendNextPath(
             '/login?message=Completa tu perfil al iniciar sesión',
             requestedNextPath
@@ -554,21 +558,7 @@ export default function SignupClient() {
         data: { user: authenticatedUser },
       } = await supabase.auth.getUser();
 
-      if (authenticatedUser && isIdentityConfirmed) {
-        const { error: metadataError } = await supabase.auth.updateUser({
-          data: {
-            ...normalizePhoneMetadata(authenticatedUser.user_metadata),
-            phone: phoneValidation.e164,
-            birth_date: birthDateValidation.value,
-            gender_identity_confirmed: true,
-          },
-        });
-
-        if (metadataError) {
-          log.warn('Could not persist gender identity confirmation', 'signup', metadataError);
-        }
-      }
-
+      signupVerifier.current = undefined;
       clearLoginOnboardingState();
 
       if (authenticatedUser?.email_confirmed_at) {
